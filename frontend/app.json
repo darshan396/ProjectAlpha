@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Project-Alpha",
+    "slug": "project-alpha",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/tiger-badge.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0C10",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "backgroundColor": "#0A0C10",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/images/tiger-badge.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar"
+    ]
+  }
+}
