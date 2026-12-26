@@ -1,44 +1,31 @@
-import os
-import pymysql
+import mysql.connector 
 from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import sessionmaker, declarative_base
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "mysql+pymysql://root:1234@localhost:3306/mydb",
-)
+DB_USER = "root"
+DB_PASSWORD = "1234"
+DB_HOST = "localhost"
+DB_NAME = "alpha_db"
 
-
-def ensure_database_exists(url_str: str) -> None:
-    url = make_url(url_str)
-    db_name = url.database
-    if not db_name:
-        return
-
-    conn = pymysql.connect(
-        host=url.host or "localhost",
-        port=url.port or 3306,
-        user=url.username or "root",
-        password=url.password or "",
+def create_database():
+    connection = mysql.connector.connect(
+        host = DB_HOST,
+        user = DB_USER, 
+        password = DB_PASSWORD  
     )
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{db_name}`")
-        conn.commit()
-    finally:
-        conn.close()
+
+    cursor = connection.cursor()
+    cursor.execute(f"CREATE DATABASE IF NOT EXISTS {DB_NAME}")
+    cursor.close()
+    connection.close()
 
 
-ensure_database_exists(DATABASE_URL)
+create_database()
+SQLALCHEMY_DATABASE_URL = f"mysql+mysqlconnector://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}"
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=3600)
+engine = create_engine(SQLALCHEMY_DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-
-class Base(DeclarativeBase):
-    pass
-
+Base = declarative_base()
 
 def get_db():
     db = SessionLocal()
