@@ -1,6 +1,10 @@
 from alembic import op 
 import sqlalchemy as sa
 
+revision = "0001_tiers"
+down_revision = None
+branch_labels = None
+depends_on = None
 
 def upgrade():
     op.create_table(
@@ -24,5 +28,6 @@ def upgrade():
     )
 
 def downgrade():
-    op.drop_table("tiers")
+    #tier stages is dropped first since is uses a foriegn key
     op.drop_table("tier_stages")
+    op.drop_table("tiers")
