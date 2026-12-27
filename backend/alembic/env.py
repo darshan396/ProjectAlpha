@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from src.core.database import Base
 from src.modules.tiers import models as tier_models
 from src.modules.users import models as user_models
+from src.modules.workouts import models as workout_models
 config = context.config
 
 if config.config_file_name is not None:

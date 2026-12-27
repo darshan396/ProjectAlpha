@@ -1,0 +1,92 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from src.core.database import Base
+
+
+class Exercise(Base):
+    __tablename__ = "exercises"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    muscle_group: Mapped[str] = mapped_column(String(50))
+
+
+class Workout(Base):
+    __tablename__ = "workouts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "xp_date", name="uq_workouts_user_xp_date"),
+        CheckConstraint("xp_awarded >= 0", name="ck_workouts_xp"),
+        Index("ix_workouts_user_started", "user_id", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(20), server_default=text("'in_progress'"))
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    xp_awarded: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    xp_date: Mapped[date | None] = mapped_column(Date)
+    duration:Mapped[int] = mapped_column(Integer)
+
+    exercises: Mapped[list["WorkoutExercise"]] = relationship(
+        back_populates="workout",
+        order_by="WorkoutExercise.sequence",
+        cascade="all, delete-orphan",
+    )
+
+
+class WorkoutExercise(Base):
+    __tablename__ = "workout_exercises"
+    __table_args__ = (
+        UniqueConstraint("workout_id", "sequence", name="uq_workout_exercises_sequence"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    workout_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("workouts.id"))
+    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id"))
+    sequence: Mapped[int] = mapped_column(Integer)
+
+    workout: Mapped["Workout"] = relationship(back_populates="exercises")
+    exercise: Mapped["Exercise"] = relationship()
+    sets: Mapped[list["WorkoutSet"]] = relationship(
+        back_populates="workout_exercise",
+        order_by="WorkoutSet.set_number",
+        cascade="all, delete-orphan",
+    )
+
+
+class WorkoutSet(Base):
+    __tablename__ = "workout_sets"
+    __table_args__ = (
+        UniqueConstraint("workout_exercise_id", "set_number", name="uq_workout_sets_number"),
+        CheckConstraint("reps > 0", name="ck_workout_sets_reps"),
+        CheckConstraint("weight_kg >= 0", name="ck_workout_sets_weight"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    workout_exercise_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("workout_exercises.id")
+    )
+    set_number: Mapped[int] = mapped_column(Integer)
+    reps: Mapped[int] = mapped_column(Integer)
+    weight_kg: Mapped[Decimal] = mapped_column(Numeric(7, 2))
+    is_completed: Mapped[bool] = mapped_column(Boolean, server_default=text("0"))
+
+    workout_exercise: Mapped["WorkoutExercise"] = relationship(back_populates="sets")
