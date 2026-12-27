@@ -17,6 +17,6 @@ class UserResigter(BaseModel):
 async def register_user(user : RegisterRequest, db: AsyncSession = Depends(get_db) ):
     return {"token": await register(db, user)}
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post("/login", status_code=status.HTTP_201_CREATED)
 async def login_user(user : LoginRequest, db: AsyncSession = Depends(get_db) ):
     return {"token": await login(db, user)}
