@@ -7,6 +7,9 @@ from dotenv import load_dotenv
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
+
+from src.core.database import Base
+from src.modules.tiers import models
 config = context.config
 
 if config.config_file_name is not None:
@@ -16,7 +19,7 @@ load_dotenv()
 DATABASE_URL = os.environ["DATABASE_URL"]
 
 # set this to Base.metadata once models.py exists (needed for autogenerate)
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

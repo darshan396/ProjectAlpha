@@ -10,7 +10,8 @@ def upgrade():
     op.create_table(
         "tiers",
         sa.Column("id", sa.SmallInteger(), primary_key=True),
-        sa.Column("name", sa.String(30), primary_key=False ,unique=True),
+        sa.Column("name", sa.String(30),nullable=False,  primary_key=False ,unique=True),
+        sa.Column("archetype", sa.String(50), nullable=False),
         sa.Column("finish", sa.String(30), nullable=False),
         sa.Column("pillars", sa.JSON(), nullable=False),
         sa.Column("color_hex", sa.CHAR(7), nullable=False),
