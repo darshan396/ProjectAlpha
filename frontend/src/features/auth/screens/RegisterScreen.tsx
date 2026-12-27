@@ -29,11 +29,9 @@ export default function RegisterScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const signIn = useSession((x) => x.signIn);
 
-  const emailRef = useRef<TextInput | null>(null);
   const passwordRef = useRef<TextInput | null>(null);
   const confirmRef = useRef<TextInput | null>(null);
 
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -44,13 +42,8 @@ export default function RegisterScreen({ navigation }: Props) {
 
   const submit = async () => {
     if (loading) return;
-    const trimmedUser = username.trim();
     const trimmedEmail = email.trim().toLowerCase();
 
-    if (trimmedUser.length < 3) {
-      setError('Username must be at least 3 characters.');
-      return;
-    }
     if (!EMAIL_REGEX.test(trimmedEmail)) {
       setError('Enter a valid email address.');
       return;
@@ -70,16 +63,9 @@ export default function RegisterScreen({ navigation }: Props) {
       const res = await request(
         '/auth/register',
         { token: 'mock-token' },
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            username: trimmedUser,
-            email: trimmedEmail,
-            password,
-          }),
-        },
+        { method: 'POST', body: JSON.stringify({ email: trimmedEmail, password }) },
       );
-      await signIn(trimmedUser, res.token, trimmedEmail);
+      await signIn(trimmedEmail.split('@')[0], res.token, trimmedEmail);
     } catch (e) {
       setError((e as Error).message || 'Could not create account.');
     } finally {
@@ -131,29 +117,8 @@ export default function RegisterScreen({ navigation }: Props) {
 
           <View style={s.form}>
             <View style={s.field}>
-              <Text style={ui.label}>Username</Text>
-              <TextInput
-                style={ui.input}
-                placeholder="athlete_handle"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="username"
-                returnKeyType="next"
-                editable={!loading}
-                onSubmitEditing={() => emailRef.current?.focus()}
-                value={username}
-                onChangeText={(t) => {
-                  setUsername(t);
-                  if (error) setError('');
-                }}
-              />
-            </View>
-
-            <View style={s.field}>
               <Text style={ui.label}>Email</Text>
               <TextInput
-                ref={emailRef}
                 style={ui.input}
                 placeholder="you@example.com"
                 placeholderTextColor={colors.textMuted}
