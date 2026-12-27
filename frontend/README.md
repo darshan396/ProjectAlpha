@@ -2,7 +2,7 @@
 
 Project-Alpha is a cross-platform React Native (Expo) fitness tracking app built with TypeScript, React Navigation, and Zustand. Athletes can log workouts with live timers and rest countdowns, earn XP, break personal records (PRs), climb animal-themed progression tiers, compare rankings on scope-based leaderboards, and manage daily nutrition and gym reviews.
 
-Out of the box, the frontend runs completely offline with persisted local state and mock API responses. Setting `EXPO_PUBLIC_API_URL` switches network calls to a live backend without changing any UI code.
+Out of the box, the frontend runs completely offline with persisted local state and mock API responses. Setting `EXPO_PUBLIC_API_URL` switches network calls to a live backend without changing any UI code. The [backend](../backend/README.md) is still in development, so leave it unset until the endpoints in the [API contract](#backend-api-contract) are built.
 
 ---
 
@@ -372,6 +372,8 @@ Each exercise includes: `id` (URL-safe slug), `name`, `muscleGroup`, `type` (`'r
 ---
 
 ## Backend API Contract
+
+These endpoints are what the frontend expects; see the [Backend Guide](../backend/README.md) for what exists so far.
 
 `src/services/apiClient.ts` attaches `Content-Type: application/json` and, when a token exists, `Authorization: Bearer <token>`. Non-2xx responses throw `Error('Request failed (<status>)')`.
 

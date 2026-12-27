@@ -1,6 +1,6 @@
 # Project-Alpha
 
-Full-stack fitness tracking application organized as a monorepo with a React Native (Expo) frontend and a dedicated backend directory sharing a single API contract.
+Full-stack fitness tracking application organized as a monorepo with a React Native (Expo) frontend and a FastAPI + MySQL backend (in development) sharing a single API contract.
 
 ## Repository Structure
 
@@ -14,19 +14,22 @@ Project Alpha/
 │   ├── .env.example
 │   ├── README.md              # Detailed frontend documentation
 │   └── src/
-├── backend/                   # API server (to be connected)
+├── backend/                   # FastAPI server (in development)
 │   ├── .env.example
-│   └── README.md              # Backend setup & endpoint checklist
+│   ├── README.md              # Backend setup & endpoint checklist
+│   ├── requirements.txt
+│   ├── alembic.ini
+│   ├── alembic/               # Database migrations
+│   ├── scripts/               # setup_db.py, seed.py
+│   └── src/                   # core/ and modules/
 └── docs/
     └── API_CONTRACT.md        # Shared request/response schemas (/api/v1)
 ```
 
 ## Connecting Frontend & Backend
 
-1. Copy environment templates:
-   - `frontend/.env.example` → `frontend/.env`
-   - `backend/.env.example` → `backend/.env`
-2. Start the backend server (default port `3000`).
+1. Copy `frontend/.env.example` to `frontend/.env`.
+2. Set up and start the backend on port `3000` (see the [Backend Guide](backend/README.md)).
 3. Set `EXPO_PUBLIC_API_URL` in `frontend/.env`:
    - Web / iOS Simulator: `http://localhost:3000`
    - Android Emulator: `http://10.0.2.2:3000`
@@ -38,6 +41,8 @@ Project Alpha/
    ```
 
 When `EXPO_PUBLIC_API_URL` is unset, the frontend automatically runs in local mock mode with AsyncStorage persistence.
+
+> The API endpoints are not all built yet. Keep `EXPO_PUBLIC_API_URL` unset until the ones you need exist, or those requests will fail.
 
 ## Documentation
 
