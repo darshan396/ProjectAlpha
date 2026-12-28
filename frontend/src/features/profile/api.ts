@@ -8,4 +8,4 @@ const mock: Profile = {
   activities: [{ id: 'a1', title: 'Push day', detail: '14 sets' }],
   photos: [],
 };
-export const getProfile = () => request('/profile/me', mock);
+export const getProfile = () => request('/api/v1/users/me', mock);
