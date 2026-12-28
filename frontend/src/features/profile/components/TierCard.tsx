@@ -7,8 +7,19 @@ import { colors } from '../../../theme/colors';
 import { radius, spacing } from '../../../theme/spacing';
 import { ui } from '../../../theme/typography';
 
-export default function TierCard({ xp, onPress }: { xp: number; onPress: () => void }) {
+export default function TierCard({
+  xp,
+  rankTitle,
+  strengthTier,
+  onPress,
+}: {
+  xp: number;
+  rankTitle?: string | null;
+  strengthTier?: string | null;
+  onPress: () => void;
+}) {
   const p = getTierProgress(xp);
+  const heading = rankTitle || `${p.tier.name} ${p.stage.roman}`;
 
   return (
     <Pressable onPress={onPress}>
@@ -20,10 +31,9 @@ export default function TierCard({ xp, onPress }: { xp: number; onPress: () => v
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={ui.label}>
               Tier {p.tier.level} · {p.tier.finish}
+              {strengthTier ? ` · Strength: ${strengthTier}` : ''}
             </Text>
-            <Text style={[ui.title, { color: p.tier.color }]}>
-              {p.tier.name} {p.stage.roman}
-            </Text>
+            <Text style={[ui.title, { color: p.tier.color }]}>{heading}</Text>
           </View>
           <View style={styles.arrow}>
             <Text style={styles.roadmapLabel}>Ranks</Text>
@@ -39,7 +49,10 @@ export default function TierCard({ xp, onPress }: { xp: number; onPress: () => v
               key={pillar}
               style={[
                 styles.pillarChip,
-                { borderColor: withAlpha(p.tier.color, 0.35), backgroundColor: withAlpha(p.tier.color, 0.1) },
+                {
+                  borderColor: withAlpha(p.tier.color, 0.35),
+                  backgroundColor: withAlpha(p.tier.color, 0.1),
+                },
               ]}
             >
               <Text style={[styles.pillarText, { color: p.tier.color }]}>{pillar}</Text>

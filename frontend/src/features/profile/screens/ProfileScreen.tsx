@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import StatsBento from '../components/StatsBento';
 import TierCard from '../components/TierCard';
 import TierSheet from '../components/TierSheet';
 import { useProfileStore } from '../store';
-import type { Post } from '../types';
+import type { Post, UserProfile } from '../types';
 import s from './ProfileScreen.styles';
 
 const TABS = ['Feed', 'Photos', 'Reviews', 'Activities'] as const;
@@ -28,7 +28,7 @@ const TABS = ['Feed', 'Photos', 'Reviews', 'Activities'] as const;
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<NativeStackNavigationProp<AppStackParams>>();
-  const { name, email, xp, signOut } = useSession();
+  const { name, xp: sessionXp, signOut } = useSession();
   const history = useWorkout((st) => st.history);
   const {
     nutrition,
@@ -39,21 +39,37 @@ export default function ProfileScreen() {
     baseStreak,
     baseWorkouts,
     basePrs,
-    seedFromApi,
     addMeal,
     resetNutrition,
     addReview,
   } = useProfileStore();
 
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>('Feed');
   const [item, setItem] = useState<Post | null>(null);
   const [tierOpen, setTierOpen] = useState(false);
 
+  const loadProfile = useCallback(async (isRefresh = false) => {
+    try {
+      if (isRefresh) setRefreshing(true);
+      setError(null);
+      const data = await getProfile();
+      setProfile(data);
+    } catch (e) {
+      setError((e as Error).message || 'Could not load profile.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
   useEffect(() => {
-    getProfile()
-      .then(seedFromApi)
-      .catch(() => undefined);
-  }, [seedFromApi]);
+    loadProfile();
+  }, [loadProfile]);
+
+  const xp = profile?.xp ?? sessionXp;
+  const displayName = profile?.display_name ?? name ?? 'Athlete';
 
   const totalPrs = useMemo(
     () => basePrs + history.reduce((sum, w) => sum + (w.prs?.length ?? 0), 0),
@@ -73,12 +89,41 @@ export default function ProfileScreen() {
     <ScrollView
       style={ui.screen}
       contentContainerStyle={[s.content, { paddingTop: Math.max(20, insets.top + 12) }]}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => loadProfile(true)}
+          tintColor={colors.volt}
+        />
+      }
     >
       <Text style={ui.title}>Profile</Text>
 
-      <IdentityCard name={name ?? ''} email={email} xp={xp} onSignOut={signOut} />
+      {!!error && (
+        <Text style={{ color: colors.danger, fontSize: 13 }}>{error}</Text>
+      )}
 
-      <TierCard xp={xp} onPress={() => setTierOpen(true)} />
+      <IdentityCard
+        name={displayName}
+        handle={profile?.handle}
+        bio={profile?.bio}
+        avatarUrl={profile?.avatar_url}
+        age={profile?.age}
+        country={profile?.country}
+        region={profile?.region}
+        bodyWeightKg={profile?.body_weight_kg}
+        xp={xp}
+        rank={profile?.rank}
+        strengthTier={profile?.strength_tier}
+        onSignOut={signOut}
+      />
+
+      <TierCard
+        xp={xp}
+        rankTitle={profile?.rank?.title}
+        strengthTier={profile?.strength_tier}
+        onPress={() => setTierOpen(true)}
+      />
 
       <StatsBento
         items={[
