@@ -373,16 +373,18 @@ Each exercise includes: `id` (URL-safe slug), `name`, `muscleGroup`, `type` (`'r
 
 ## Backend API Contract
 
-These endpoints are what the frontend expects; see the [Backend Guide](../backend/README.md) for what exists so far.
+Routes follow `Volt_API_Routes.pdf`. The leaderboard and profile `api.ts` files still use the older scopes (`gym`, `city`) and `/profile/me` until they are updated; see the [Backend Guide](../backend/README.md) for what exists so far.
 
 `src/services/apiClient.ts` attaches `Content-Type: application/json` and, when a token exists, `Authorization: Bearer <token>`. Non-2xx responses throw `Error('Request failed (<status>)')`.
 
 | Method & Path | Caller | Request Body | Expected Response |
 | --- | --- | --- | --- |
+| `POST /api/v1/auth/register` | `RegisterScreen` | `{ email: string, password: string }` | `{ token: string }` |
+| `POST /api/v1/users/me/onboarding` | `OnboardingStrengthScreen` | Onboarding answers | `{ ok: boolean }` |
 | `POST /api/v1/auth/login` | `LoginScreen` | `{ email: string, password: string }` | `{ token: string }` |
 | `POST /api/v1/workouts` | `features/workout/api.ts` | `Receipt` | `{ ok: boolean }` |
-| `GET /api/v1/leaderboard?scope=gym\|city\|global` | `features/leaderboard/api.ts` | — | `Athlete[]` (`{ id, name, xp, isYou? }[]`) |
-| `GET /api/v1/profile/me` | `features/profile/api.ts` | — | `Profile` (`{ streak, workouts, prs, nutrition, feed, reviews, activities, photos }`) |
+| `GET /api/v1/leaderboard?scope=global\|division\|friends` | `features/leaderboard/api.ts` | — | `Athlete[]` (`{ id, name, xp, isYou? }[]`) |
+| `GET /api/v1/users/me` | `features/profile/api.ts` | — | `Profile` (`{ streak, workouts, prs, nutrition, feed, reviews, activities, photos }`) |
 
 ---
 

@@ -96,6 +96,10 @@ export default function OnboardingStrengthScreen({ route }: Props) {
       },
       height_cm: height > 0 ? (draft.unit === 'lb' ? Math.round(height * 2.54) : height) : null,
       experience: draft.experience,
+      level:
+        draft.experience === '1_2y' || draft.experience === 'over_2y'
+          ? 'intermediate'
+          : 'beginner',
       main_goal: draft.goal,
       country: draft.country || null,
       region: draft.region || null,
@@ -103,7 +107,7 @@ export default function OnboardingStrengthScreen({ route }: Props) {
 
     try {
       await request(
-        '/onboarding/complete',
+        '/users/me/onboarding',
         { ok: true },
         { method: 'POST', body: JSON.stringify(payload) },
       );

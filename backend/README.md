@@ -75,12 +75,17 @@ alembic upgrade head
 
 ## Endpoint Checklist
 
-All paths are under `/api/v1`. Check each one off once it works with the frontend.
+`Volt_API_Routes.pdf` is the final route spec. All paths are under `/api/v1`. Core routes to build first:
 
+- [ ] `POST /auth/register`
 - [ ] `POST /auth/login`
-- [ ] `POST /workouts`
-- [ ] `GET /leaderboard?scope=gym|city|global`
-- [ ] `GET /profile/me`
+- [ ] `GET /auth/me`
+- [ ] `POST /users/me/onboarding`
+- [ ] `GET /users/me`
 - [ ] `GET /tiers`
+- [ ] `GET /exercises`
+- [ ] `POST /workouts`
+- [ ] `POST /workouts/{workout_id}/finish`
+- [ ] `GET /leaderboard`
 
 See the [shared API contract](../docs/API_CONTRACT.md) for request and response shapes.
