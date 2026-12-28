@@ -3,8 +3,9 @@ import { ActivityIndicator, View } from 'react-native';
 import { DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { useSession } from '../store/session';
 import { colors } from '../theme/colors';
-import AuthStack from './AuthStack';
 import AppNavigator from './AppNavigator';
+import AuthStack from './AuthStack';
+import OnboardingStack from './OnboardingStack';
 
 const voltTheme: Theme = {
   ...DarkTheme,
@@ -21,7 +22,10 @@ const voltTheme: Theme = {
 
 export default function RootNavigator() {
   const name = useSession((s) => s.name);
+  const onboardingCompleted = useSession((s) => s.onboardingCompleted);
   const hasHydrated = useSession((s) => s.hasHydrated);
+
+  console.log('session', { name, onboardingCompleted, hasHydrated }); // temporary
 
   if (!hasHydrated) {
     return (
@@ -40,7 +44,13 @@ export default function RootNavigator() {
 
   return (
     <NavigationContainer theme={voltTheme}>
-      {name ? <AppNavigator /> : <AuthStack />}
+      {!name ? (
+        <AuthStack />
+      ) : !onboardingCompleted ? (
+        <OnboardingStack />
+      ) : (
+        <AppNavigator />
+      )}
     </NavigationContainer>
   );
 }

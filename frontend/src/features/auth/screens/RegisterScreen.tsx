@@ -65,7 +65,7 @@ export default function RegisterScreen({ navigation }: Props) {
         { token: 'mock-token' },
         { method: 'POST', body: JSON.stringify({ email: trimmedEmail, password }) },
       );
-      await signIn(trimmedEmail.split('@')[0], res.token, trimmedEmail);
+      await signIn(trimmedEmail.split('@')[0], res.token, trimmedEmail, true);
     } catch (e) {
       setError((e as Error).message || 'Could not create account.');
     } finally {
@@ -82,7 +82,7 @@ export default function RegisterScreen({ navigation }: Props) {
     setError('');
     setLoading(true);
     try {
-      await signIn('athlete', 'mock-google-token', 'athlete@gmail.com');
+      await signIn('athlete', 'mock-google-token', 'athlete@gmail.com', true);
     } catch (e) {
       setError((e as Error).message || 'Could not sign up with Google.');
     } finally {
