@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -35,6 +36,7 @@ export default function ExercisePicker({
   onPick: (id: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const safeBottom = Platform.OS === 'android' ? Math.min(insets.bottom, 24) : insets.bottom;
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<MuscleGroup | 'All'>('All');
   const [equipment, setEquipment] = useState<Equipment | 'All'>('All');
@@ -58,7 +60,7 @@ export default function ExercisePicker({
         style={[
           ui.screen,
           styles.container,
-          { paddingTop: Math.max(20, insets.top + 12), paddingBottom: Math.max(12, insets.bottom) },
+          { paddingTop: Math.max(20, insets.top + 12), paddingBottom: Math.max(12, safeBottom) },
         ]}
       >
         <View style={styles.header}>

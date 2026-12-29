@@ -33,7 +33,7 @@ const getBaseURL = (): string => {
 
 export async function request<T>(
   path: string,
-  mock: T,
+  _mock?: T,
   init?: RequestInit
 ): Promise<T> {
   const BASE = getBaseURL();

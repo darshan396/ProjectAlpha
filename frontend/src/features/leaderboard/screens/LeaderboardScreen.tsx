@@ -6,15 +6,17 @@ import { colors } from '../../../theme/colors';
 import { ui } from '../../../theme/typography';
 import { getLeaderboard } from '../api';
 import AthleteRow from '../components/AthleteRow';
+import BoardTabs from '../components/BoardTabs';
 import ScopeTabs from '../components/ScopeTabs';
 import StickyUserBar from '../components/StickyUserBar';
 import YourRankCard from '../components/YourRankCard';
-import type { Athlete, Ranked, Scope } from '../types';
+import type { Athlete, BoardType, Ranked, Scope } from '../types';
 import s from './LeaderboardScreen.styles';
 
 export default function LeaderboardScreen() {
   const insets = useSafeAreaInsets();
   const { name, xp } = useSession();
+  const [board, setBoard] = useState<BoardType>('xp');
   const [scope, setScope] = useState<Scope>('Gym');
   const [others, setOthers] = useState<Athlete[]>([]);
   const [total, setTotal] = useState<number>();
@@ -23,7 +25,7 @@ export default function LeaderboardScreen() {
   useEffect(() => {
     let live = true;
     setError('');
-    getLeaderboard(scope)
+    getLeaderboard(scope, board)
       .then((d) => {
         if (!live) return;
         setOthers(d.athletes);
@@ -35,15 +37,19 @@ export default function LeaderboardScreen() {
     return () => {
       live = false;
     };
-  }, [scope]);
+  }, [scope, board]);
 
   // The server sends each rank. Mock rows have none, so those are ranked here.
   const fromServer = others.some((a) => a.rank !== undefined);
   const ranked = (
     fromServer
       ? others
-      : [...others, { id: 'you', name: name ?? 'You', xp, isYou: true }]
-          .sort((a, b) => b.xp - a.xp)
+      : [...others, { id: 'you', name: name ?? 'You', xp, strengthScore: 0, isYou: true }]
+          .sort((a, b) =>
+            board === 'strength'
+              ? (b.strengthScore ?? 0) - (a.strengthScore ?? 0)
+              : b.xp - a.xp,
+          )
           .map((a, i) => ({ ...a, rank: i + 1 }))
   ) as Ranked[];
 
@@ -59,6 +65,7 @@ export default function LeaderboardScreen() {
         ListHeaderComponent={
           <View style={s.header}>
             <Text style={ui.title}>Leaderboard</Text>
+            <BoardTabs value={board} onChange={setBoard} />
             <ScopeTabs value={scope} onChange={setScope} />
             {!!error && <Text style={[ui.body, { color: colors.danger }]}>{error}</Text>}
             {you && (
@@ -67,13 +74,14 @@ export default function LeaderboardScreen() {
                 above={ranked[index - 1]}
                 scope={scope}
                 total={total ?? ranked.length}
+                board={board}
               />
             )}
           </View>
         }
-        renderItem={({ item }) => <AthleteRow athlete={item} />}
+        renderItem={({ item }) => <AthleteRow athlete={item} board={board} />}
       />
-      {you && <StickyUserBar you={you} />}
+      {you && <StickyUserBar you={you} board={board} />}
     </View>
   );
 }

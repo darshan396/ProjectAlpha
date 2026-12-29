@@ -6,21 +6,28 @@ import { formatXp, getTierProgress, withAlpha } from '../../../constants/tiers';
 import { colors } from '../../../theme/colors';
 import { radius, spacing } from '../../../theme/spacing';
 import { ui } from '../../../theme/typography';
-import type { Ranked, Scope } from '../types';
+import type { BoardType, Ranked, Scope } from '../types';
 
 export default function YourRankCard({
   you,
   above,
   scope,
   total,
+  board = 'xp',
 }: {
   you: Ranked;
   above?: Ranked;
   scope: Scope;
   total: number;
+  board?: BoardType;
 }) {
   const { tier, stage } = getTierProgress(you.xp);
-  const gap = above ? Math.max(1, above.xp - you.xp + 1) : 0;
+  const isStrength = board === 'strength';
+  const gap = above
+    ? isStrength
+      ? Math.max(0, Math.round((above.strengthScore ?? 0) - (you.strengthScore ?? 0)))
+      : Math.max(1, above.xp - you.xp + 1)
+    : 0;
 
   return (
     <LinearGradient
@@ -38,14 +45,16 @@ export default function YourRankCard({
         <View style={[styles.stagePill, { borderColor: tier.color, backgroundColor: withAlpha(tier.color, 0.14) }]}>
           <Ionicons name="shield-half" size={14} color={tier.color} />
           <Text style={[styles.stageText, { color: tier.color }]}>
-            {tier.name} {stage.roman}
+            {isStrength ? you.strengthTier || `${tier.name} ${stage.roman}` : `${tier.name} ${stage.roman}`}
           </Text>
         </View>
       </View>
 
       <Text style={ui.body}>
         {above
-          ? `${formatXp(gap)} needed to pass ${above.name} (#${above.rank}).`
+          ? isStrength
+            ? `${gap} pts behind ${above.name} (#${above.rank}).`
+            : `${formatXp(gap)} needed to pass ${above.name} (#${above.rank}).`
           : `You lead the ${scope} leaderboard!`}
       </Text>
     </LinearGradient>

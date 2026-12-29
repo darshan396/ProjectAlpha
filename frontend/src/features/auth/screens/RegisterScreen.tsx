@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -29,8 +29,8 @@ export default function RegisterScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const signIn = useSession((x) => x.signIn);
 
-  const passwordRef = useRef<TextInput | null>(null);
-  const confirmRef = useRef<TextInput | null>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -97,7 +97,7 @@ export default function RegisterScreen({ navigation }: Props) {
     >
       <KeyboardAvoidingView
         style={s.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
           contentContainerStyle={[

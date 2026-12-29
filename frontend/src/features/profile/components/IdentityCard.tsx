@@ -1,6 +1,7 @@
-import React from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import ConfirmModal from '../../../components/ConfirmModal';
 import RankBox from '../../../components/RankBox';
 import TigerBadge from '../../../components/TigerBadge';
 import { formatXp, getTierProgress, withAlpha } from '../../../constants/tiers';
@@ -38,15 +39,9 @@ export default function IdentityCard({
   strengthTier,
   onSignOut,
 }: IdentityCardProps) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const { tier } = getTierProgress(xp);
   const location = [region, country].filter(Boolean).join(', ');
-
-  const confirmSignOut = () => {
-    Alert.alert('Log out?', 'Your local workout history stays saved on this device.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: onSignOut },
-    ]);
-  };
 
   return (
     <View style={[ui.card, styles.card]}>
@@ -83,7 +78,7 @@ export default function IdentityCard({
 
         <Pressable
           style={styles.logoutBtn}
-          onPress={confirmSignOut}
+          onPress={() => setConfirmOpen(true)}
           hitSlop={8}
           accessibilityLabel="Log out"
         >
@@ -129,6 +124,20 @@ export default function IdentityCard({
           )}
         </View>
       )}
+
+      <ConfirmModal
+        visible={confirmOpen}
+        title="Log out?"
+        message="Your local workout history stays saved on this device."
+        confirmLabel="Log out"
+        destructive
+        icon="log-out-outline"
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          onSignOut();
+        }}
+      />
     </View>
   );
 }

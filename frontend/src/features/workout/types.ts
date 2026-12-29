@@ -9,6 +9,15 @@ export interface LoggedExercise {
   sets: WorkoutSet[];
 }
 
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  focus: string;
+  exerciseIds: readonly string[];
+  estMinutes?: number;
+  isCustom?: boolean;
+}
+
 export interface Receipt {
   id?: string;
   title?: string;
@@ -16,6 +25,7 @@ export interface Receipt {
   durationSec?: number;
   exercises: LoggedExercise[];
   sets: number;
+  totalReps?: number;
   volumeKg: number;
   xp: number;
   prevXp?: number;

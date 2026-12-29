@@ -3,12 +3,18 @@ import { StyleSheet, View } from 'react-native';
 import { colors } from '../../../theme/colors';
 import { spacing } from '../../../theme/spacing';
 import AthleteRow from './AthleteRow';
-import type { Ranked } from '../types';
+import type { BoardType, Ranked } from '../types';
 
-export default function StickyUserBar({ you }: { you: Ranked }) {
+export default function StickyUserBar({
+  you,
+  board = 'xp',
+}: {
+  you: Ranked;
+  board?: BoardType;
+}) {
   return (
     <View style={styles.wrap}>
-      <AthleteRow athlete={you} />
+      <AthleteRow athlete={you} board={board} />
     </View>
   );
 }

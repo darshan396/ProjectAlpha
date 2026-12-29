@@ -12,7 +12,8 @@
     },
     "android": {
       "backgroundColor": "#0A0C10",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "pan"
     },
     "web": {
       "favicon": "./assets/images/tiger-badge.png"

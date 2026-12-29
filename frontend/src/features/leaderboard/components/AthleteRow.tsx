@@ -4,7 +4,7 @@ import RankBox from '../../../components/RankBox';
 import { formatXp, getTierProgress } from '../../../constants/tiers';
 import { colors } from '../../../theme/colors';
 import { ui } from '../../../theme/typography';
-import type { Ranked } from '../types';
+import type { BoardType, Ranked } from '../types';
 
 const getMedalColor = (rank: number): string | null => {
   if (rank === 1) return colors.gold;
@@ -13,9 +13,16 @@ const getMedalColor = (rank: number): string | null => {
   return null;
 };
 
-export default function AthleteRow({ athlete }: { athlete: Ranked }) {
+export default function AthleteRow({
+  athlete,
+  board = 'xp',
+}: {
+  athlete: Ranked;
+  board?: BoardType;
+}) {
   const medal = getMedalColor(athlete.rank);
   const { tier } = getTierProgress(athlete.xp);
+  const isStrength = board === 'strength';
 
   return (
     <View
@@ -43,7 +50,11 @@ export default function AthleteRow({ athlete }: { athlete: Ranked }) {
           {athlete.name}
           {athlete.isYou ? ' (You)' : ''}
         </Text>
-        <Text style={[styles.xp, { color: tier.color }]}>{formatXp(athlete.xp)}</Text>
+        <Text style={[styles.xp, { color: isStrength ? colors.cyan : tier.color }]}>
+          {isStrength
+            ? `${Math.round(athlete.strengthScore ?? 0)} strength pts`
+            : formatXp(athlete.xp)}
+        </Text>
       </View>
 
       <RankBox xp={athlete.xp} />

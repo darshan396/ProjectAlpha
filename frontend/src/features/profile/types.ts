@@ -1,3 +1,9 @@
+export interface Post {
+  id: string;
+  title: string;
+  detail: string;
+}
+
 export interface ProfileRank {
   tier: string;
   title: string;
@@ -15,4 +21,15 @@ export interface UserProfile {
   xp: number;
   rank: ProfileRank;
   strength_tier: string | null;
+}
+
+export interface Profile {
+  streak: number;
+  workouts: number;
+  prs: number;
+  nutrition: { calories: number; protein: number; carbs: number; fat: number };
+  feed: Post[];
+  reviews: Post[];
+  activities: Post[];
+  photos: string[];
 }
