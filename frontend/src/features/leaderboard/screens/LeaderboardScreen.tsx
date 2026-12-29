@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, FlatList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../../../store/session';
 import { colors } from '../../../theme/colors';
@@ -22,6 +22,31 @@ export default function LeaderboardScreen() {
   const [total, setTotal] = useState<number>();
   const [error, setError] = useState('');
 
+  const slideX = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(1)).current;
+
+  const switchBoard = (next: BoardType) => {
+    if (next === board) return;
+    const direction = next === 'strength' ? 1 : -1;
+    slideX.setValue(direction * 32);
+    fade.setValue(0.35);
+    setBoard(next);
+    Animated.parallel([
+      Animated.timing(slideX, {
+        toValue: 0,
+        duration: 170,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(fade, {
+        toValue: 1,
+        duration: 150,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
   useEffect(() => {
     let live = true;
     setError('');
@@ -39,7 +64,6 @@ export default function LeaderboardScreen() {
     };
   }, [scope, board]);
 
-  // The server sends each rank. Mock rows have none, so those are ranked here.
   const fromServer = others.some((a) => a.rank !== undefined);
   const ranked = (
     fromServer
@@ -58,17 +82,28 @@ export default function LeaderboardScreen() {
 
   return (
     <View style={ui.screen}>
-      <FlatList
-        data={ranked}
-        keyExtractor={(a) => a.id}
-        contentContainerStyle={[s.content, { paddingTop: Math.max(20, insets.top + 12) }]}
-        ListHeaderComponent={
-          <View style={s.header}>
-            <Text style={ui.title}>Leaderboard</Text>
-            <BoardTabs value={board} onChange={setBoard} />
-            <ScopeTabs value={scope} onChange={setScope} />
-            {!!error && <Text style={[ui.body, { color: colors.danger }]}>{error}</Text>}
-            {you && (
+      <View style={[s.content, { paddingTop: Math.max(20, insets.top + 12), paddingBottom: 0 }]}>
+        <View style={s.header}>
+          <Text style={ui.title}>Leaderboard</Text>
+          <BoardTabs value={board} onChange={switchBoard} />
+          <ScopeTabs value={scope} onChange={setScope} />
+          {!!error && <Text style={[ui.body, { color: colors.danger }]}>{error}</Text>}
+        </View>
+      </View>
+
+      <Animated.View
+        style={{
+          flex: 1,
+          opacity: fade,
+          transform: [{ translateX: slideX }],
+        }}
+      >
+        <FlatList
+          data={ranked}
+          keyExtractor={(a) => a.id}
+          contentContainerStyle={[s.content, { paddingTop: 4 }]}
+          ListHeaderComponent={
+            you ? (
               <YourRankCard
                 you={you}
                 above={ranked[index - 1]}
@@ -76,11 +111,12 @@ export default function LeaderboardScreen() {
                 total={total ?? ranked.length}
                 board={board}
               />
-            )}
-          </View>
-        }
-        renderItem={({ item }) => <AthleteRow athlete={item} board={board} />}
-      />
+            ) : null
+          }
+          renderItem={({ item }) => <AthleteRow athlete={item} board={board} />}
+        />
+      </Animated.View>
+
       {you && <StickyUserBar you={you} board={board} />}
     </View>
   );

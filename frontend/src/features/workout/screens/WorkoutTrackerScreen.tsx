@@ -49,7 +49,7 @@ const TEMPLATE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name
   'pre-core': 'flame-outline',
 };
 
-export default function WorkoutTrackerScreen(_: BottomTabScreenProps<TabParams, 'Workout'>) {
+export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams, 'Workout'>) {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<NativeStackNavigationProp<AppStackParams>>();
   const {

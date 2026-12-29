@@ -93,6 +93,8 @@ frontend/
 │       └── tiger-badge.png                    # App icon, favicon, and badge image
 └── src/
     ├── components/
+    │   ├── ConfirmModal.tsx                   # Dark Obsidian/Volt/Danger confirmation dialog
+    │   ├── CustomKeyboard.tsx                 # Optional reusable in-app animated Volt keyboard
     │   ├── RankBox.tsx                        # Tier-colored pill displaying current stage name
     │   └── TigerBadge.tsx                     # Reusable tiger badge image component
     ├── constants/
@@ -101,28 +103,31 @@ frontend/
     ├── features/
     │   ├── auth/
     │   │   └── screens/
-    │   │       ├── LoginScreen.tsx            # Email/password login + demo athlete shortcut
-    │   │       └── LoginScreen.styles.ts
+    │   │       ├── LoginScreen.tsx            # Email/password login + Google sign-in + sign-up link
+    │   │       ├── LoginScreen.styles.ts
+    │   │       ├── RegisterScreen.tsx         # Account creation screen
+    │   │       └── RegisterScreen.styles.ts
     │   ├── leaderboard/
-    │   │   ├── api.ts                         # Scope-specific mock data + GET /leaderboard
-    │   │   ├── types.ts                       # Scope, Athlete, Ranked types
+    │   │   ├── api.ts                         # GET /leaderboard?scope=&board=
+    │   │   ├── types.ts                       # Scope, BoardType, Athlete, Ranked types
     │   │   ├── components/
-    │   │   │   ├── AthleteRow.tsx             # Rank row with gold/silver/bronze medal accents
-    │   │   │   ├── ScopeTabs.tsx              # Gym / City / Global segmented control
+    │   │   │   ├── AthleteRow.tsx             # Rank row with medal accents (XP or Strength)
+    │   │   │   ├── BoardTabs.tsx              # Animated XP Rank / Strength sliding pill toggle
+    │   │   │   ├── ScopeTabs.tsx              # Gym / City / Country / Global segmented control
     │   │   │   ├── StickyUserBar.tsx          # Pinned bottom bar showing current user rank
-    │   │   │   └── YourRankCard.tsx           # Summary card with gap to next athlete
+    │   │   │   └── YourRankCard.tsx           # Summary card with XP or Strength gap to next athlete
     │   │   └── screens/
-    │   │       ├── LeaderboardScreen.tsx
+    │   │       ├── LeaderboardScreen.tsx      # Slide-transitioned XP & Strength boards
     │   │       └── LeaderboardScreen.styles.ts
     │   ├── profile/
-    │   │   ├── api.ts                         # Default profile mock + GET /profile/me
+    │   │   ├── api.ts                         # GET /users/me
     │   │   ├── store.ts                       # Persisted nutrition, feed, reviews, photos & base stats
-    │   │   ├── types.ts                       # Post, Profile types
+    │   │   ├── types.ts                       # Post, ProfileRank, UserProfile, Profile types
     │   │   ├── components/
     │   │   │   ├── ActivitiesTab.tsx          # Completed workout receipts + fallback activities
     │   │   │   ├── DetailSheet.tsx            # Modal sheet for feed/review post details
     │   │   │   ├── FeedTab.tsx                # Post list with empty state
-    │   │   │   ├── IdentityCard.tsx           # Avatar ring, display name, email, rank, sign-out
+    │   │   │   ├── IdentityCard.tsx           # Avatar ring, handle, bio, meta chips, dark sign-out modal
     │   │   │   ├── NutritionCard.tsx          # Calorie/macro progress bars + Log meal modal
     │   │   │   ├── PhotosTab.tsx              # Progress photo grid / empty state
     │   │   │   ├── ReviewsTab.tsx             # Gym reviews list + inline Add review form
@@ -134,23 +139,25 @@ frontend/
     │   │       └── ProfileScreen.styles.ts
     │   └── workout/
     │       ├── api.ts                         # POST /workouts
-    │       ├── store.ts                       # Persisted active workout, history & PR tracking
-    │       ├── types.ts                       # WorkoutSet, LoggedExercise, Receipt types
+    │       ├── store.ts                       # Persisted active workout, custom templates, hidden predefined IDs, history & PRs
+    │       ├── types.ts                       # WorkoutSet, LoggedExercise, WorkoutTemplate, Receipt types
     │       ├── components/
+    │       │   ├── CustomWorkoutModal.tsx     # Create, rename & edit custom workouts with live search
     │       │   ├── ExerciseCard.tsx           # Exercise row with badges & added state
     │       │   ├── ExercisePicker.tsx         # Modal with search, muscle & equipment filters
     │       │   ├── LogExerciseCard.tsx        # Active exercise card with set progress & rest trigger
+    │       │   ├── PredefinedWorkoutsModal.tsx # Add/remove/restore built-in splits
     │       │   ├── RestTimerBanner.tsx        # Live countdown banner with -15s/+15s/Skip
     │       │   ├── SetChips.tsx               # Controlled numeric set inputs, check-off & delete
-    │       │   └── SummaryCard.tsx            # Elapsed time, sets, volume & XP summary
+    │       │   └── SummaryCard.tsx            # Gradient HUD: live timer, XP, volume, sets & reps
     │       └── screens/
     │           ├── ReceiptScreen.tsx          # Post-workout modal with PRs & promotion banner
-    │           ├── WorkoutTrackerScreen.tsx   # Main logging screen with quick-start splits
+    │           ├── WorkoutTrackerScreen.tsx   # Main workout hub, custom/predefined splits & logger
     │           └── WorkoutTrackerScreen.styles.ts
     ├── navigation/
     │   ├── AppNavigator.tsx                   # Authenticated stack (Tabs + Receipt modal)
-    │   ├── AuthStack.tsx                      # Unauthenticated stack (Login)
-    │   ├── MainTabs.tsx                       # Bottom tabs (Workout, Leaderboard, Profile)
+    │   ├── AuthStack.tsx                      # Unauthenticated stack (Login, Register)
+    │   ├── MainTabs.tsx                       # Swipeable horizontal pager + animated Volt tab bar
     │   ├── RootNavigator.tsx                  # Auth gate, dark theme, hydration indicator
     │   └── types.ts                           # Param list types for all navigators
     ├── services/
@@ -172,14 +179,15 @@ frontend/
 
 ## Navigation Architecture
 
-Navigation uses React Navigation v7 with a custom dark theme (`voltTheme`) matching `src/theme/colors.ts`.
+Navigation uses React Navigation v7 with a custom dark theme (`voltTheme`) matching `src/theme/colors.ts`. `MainTabs` renders a horizontal `Animated.ScrollView` pager (`pagingEnabled`, `decelerationRate="fast"`, `directionalLockEnabled`) so users can swipe directly between **Workout ↔ Leaderboard ↔ Profile** with a live sliding Volt top indicator bar.
 
 ```text
 RootNavigator (waits for useSession.hasHydrated)
 ├── AuthStack (when session.name is null)
-│   └── Login -> LoginScreen
+│   ├── Login    -> LoginScreen
+│   └── Register -> RegisterScreen
 └── AppNavigator (when session.name is set)
-    ├── Tabs -> MainTabs (Bottom Tabs)
+    ├── Tabs -> MainTabs (Swipeable Pager + Animated Volt Tab Bar)
     │   ├── Workout     -> WorkoutTrackerScreen  (barbell icon)
     │   ├── Leaderboard -> LeaderboardScreen     (trophy icon)
     │   └── Profile     -> ProfileScreen         (person icon)
@@ -206,12 +214,18 @@ RootNavigator (waits for useSession.hasHydrated)
 - **Continue as demo athlete** button signs in immediately as `Alex` (`alex@project-alpha.app`) with `demo-token`.
 
 ### Workout Tracker (`WorkoutTrackerScreen`)
-- **Live session timer**: Starts automatically when the first exercise is added and ticks every second.
+- **Live Metrics HUD (`SummaryCard`)**: Two-tier gradient card displaying **Timer** (`MM:SS` / `Hh Mm` with live green dot), **XP** (`+XP` badge), **Current Volume** (`kg` / `lb`), **Sets**, and **Reps** in tabular numerals.
 - **Unit toggle (`kg` / `lb`)**: Persisted globally via `usePreferences`; updates all weight inputs and volume displays immediately.
-- **Quick-start templates** (shown when no exercise is active):
-  - **Push Day**: `bench-press`, `incline-dumbbell-press`, `overhead-press`, `lateral-raise`, `tricep-pushdown`
-  - **Pull Day**: `deadlift`, `pull-ups`, `barbell-row`, `face-pull`, `barbell-curl`
-  - **Leg Day**: `back-squat`, `romanian-deadlift`, `leg-press`, `leg-curl`, `calf-raise`
+- **Custom Workouts (`CustomWorkoutModal`)**:
+  - Build reusable custom splits with a name, optional focus/subtitle, and any combination of exercises from the 52-exercise library.
+  - Uses the **native phone keyboard** with clamped Android safe-area insets and auto-hiding footer while typing to prevent Android edge-to-edge modal gaps.
+  - Live search automatically scans **all muscle groups** (sorting starts-with matches first).
+  - Supports inline validation (*Enter a workout name* / *Select at least 1 exercise*), **Save**, **Save & Start**, **Rename / Edit** (`create-outline`), and **Delete** (via dark `ConfirmModal`).
+  - Active sessions can also be saved as reusable custom templates from the header **Save** chip.
+- **Predefined Workouts (`PredefinedWorkoutsModal`)**:
+  - 5 built-in splits (**Push Day**, **Pull Day**, **Leg Day**, **Upper Power**, **Core & Stability**) with exercise preview pills, exercise count, estimated duration, and one-tap **Start**.
+  - Users can **remove** individual predefined splits (`×` button with dark `ConfirmModal`) and re-add them anytime via **Manage** (or **Restore all**).
+- **Recent Sessions**: Displays the 3 latest completed workouts with date, sets, volume, and `+XP` (tapping opens `ReceiptScreen`).
 - **Exercise Picker modal** (`ExercisePicker`):
   - Full-text search across exercise name, muscle group, equipment, and aliases (e.g., `rdl`, `ohp`, `bp`, `bss`).
   - Horizontal filter chips for **Muscle group** (`All`, `Chest`, `Back`, `Legs`, `Shoulders`, `Arms`, `Core`) and **Equipment** (`All`, `Barbell`, `Dumbbell`, `Machine`, `Cable`, `Bodyweight`).
@@ -226,7 +240,7 @@ RootNavigator (waits for useSession.hasHydrated)
   - Uses each exercise's configured `restSeconds` with `-15s`, `+15s`, and `Skip`/`Dismiss` controls.
 - **Finish & Discard**:
   - **Finish workout** is enabled once at least 1 set is marked done. It sends the workout summary to `saveWorkout`, records PRs and history in `useWorkout`, adds XP to `useSession`, clears the active session, and opens `ReceiptScreen`.
-  - **Discard workout** shows a confirmation alert before clearing the active session.
+  - **Discard workout** uses the dark Volt-themed `ConfirmModal` before clearing the active session.
 
 ### Workout Receipt (`ReceiptScreen`)
 - Displays workout title (auto-generated from the top 2 muscle groups logged), date, total XP earned, duration, completed sets, and total volume.
@@ -235,14 +249,11 @@ RootNavigator (waits for useSession.hasHydrated)
 - Can also be reopened later from **Profile → Activities**.
 
 ### Leaderboard (`LeaderboardScreen`)
-- Three scope tabs (`Gym`, `City`, `Global`) backed by distinct mock athlete lists until `EXPO_PUBLIC_API_URL` is configured:
-  - `Gym`: 5 mock athletes (+ you)
-  - `City`: 10 mock athletes (+ you)
-  - `Global`: 10 mock athletes (+ you)
-- Injects the current signed-in user with live `name` and `xp`, sorts descending by XP, and computes ranks dynamically.
-- **YourRankCard** shows standing (`#rank / total`), current tier/stage badge, and exact XP required to pass the athlete immediately above.
-- **AthleteRow** applies gold/silver/bronze borders to top 3 ranks and highlights your row in Volt.
-- **StickyUserBar** keeps your current standing visible at the bottom of the screen.
+- **Dual Boards (`BoardTabs`)**: Switch between **XP Rank** and **Strength** with a **160 ms** sliding Volt pill and a crisp **170 ms** directional slide/fade transition (`Easing.out(Easing.cubic)`).
+- **Scopes (`ScopeTabs`)**: `Gym`, `City`, `Country`, and `Global`, fetched via `GET /api/v1/leaderboard?scope=<scope>&board=<board>`.
+- **YourRankCard**: Shows standing (`#rank / total`), current tier/stage badge, and exact XP or strength point gap needed to pass the athlete immediately above.
+- **AthleteRow**: Applies gold/silver/bronze borders to top 3 ranks, displays XP or strength score, and highlights your row in Volt.
+- **StickyUserBar**: Keeps your current standing visible at the bottom of the screen.
 
 ### Profile (`ProfileScreen`)
 - **IdentityCard**: Tier-colored avatar ring with `TigerBadge`, display name, email, `RankBox`, XP total, and sign-out button (with confirmation alert).
@@ -270,7 +281,7 @@ All client state is managed with Zustand v5 and persisted via `AsyncStorage` (to
 | --- | --- | --- | --- |
 | `useSession` | `src/store/session.ts` | `volt.session` | `name`, `email`, `xp` (`hasHydrated` is runtime-only) |
 | `usePreferences` | `src/store/preferences.ts` | `volt.prefs` | `unit` (`'kg' \| 'lb'`) |
-| `useWorkout` | `src/features/workout/store.ts` | `volt.workout` | `exercises`, `startedAt`, `history` (capped at 50), `personalRecords` |
+| `useWorkout` | `src/features/workout/store.ts` | `volt.workout` | `exercises`, `activeTitle`, `startedAt`, `history` (capped at 50), `personalRecords`, `customTemplates`, `hiddenPredefinedIds` |
 | `useProfileStore` | `src/features/profile/store.ts` | `volt.profile` | `nutrition`, `feed`, `reviews`, `activities`, `photos`, `baseStreak`, `baseWorkouts`, `basePrs`, `hasSeeded` |
 | `tokenStorage` | `src/services/tokenStorage.ts` | `volt.token` | Auth bearer token (`SecureStore` on iOS/Android, `AsyncStorage` on web) |
 
@@ -411,7 +422,9 @@ npx expo-doctor    # Check Expo SDK & dependency compatibility
 
 ## Configuration Notes
 
-- `app.json` configures the app name (`Project-Alpha`), slug (`project-alpha`), dark appearance (`userInterfaceStyle: "dark"`), background color (`#0A0C10`), and points `icon` and `web.favicon` to `./assets/images/tiger-badge.png`.
-- All API calls fall back to mock data when `EXPO_PUBLIC_API_URL` is undefined.
+- `app.json` configures the app name (`Project-Alpha`), slug (`project-alpha`), dark appearance (`userInterfaceStyle: "dark"`), background color (`#0A0C10`), `"android.softwareKeyboardLayoutMode": "pan"`, and points `icon` and `web.favicon` to `./assets/images/tiger-badge.png`.
+- All confirmation dialogs use the custom dark `ConfirmModal` component (`src/components/ConfirmModal.tsx`) instead of native system `Alert.alert` dialogs.
+- `LoginScreen`, `RegisterScreen`, and `CustomWorkoutModal` use `KeyboardAvoidingView` with `behavior={Platform.OS === 'ios' ? 'padding' : undefined}` to avoid conflicting with Android's `pan` keyboard mode.
+- `apiClient.ts` resolves the base URL from `EXPO_PUBLIC_API_URL` (or detects the local dev server host on port `3000` in development).
 - Progress photos in `PhotosTab` currently render an empty state until image upload/picking is integrated.
 - The `Day streak` counter currently increments by `1` once at least one workout is logged in local history (`baseStreak + (history.length > 0 ? 1 : 0)`).
