@@ -4,6 +4,7 @@ from src.core.database import engine, Base, get_db
 from sqlalchemy.orm import Session
 from src.modules.auth.router import router as auth_router
 from src.modules.users.router import router as onboarding_router
+from src.modules.leaderboard.router import router as leaderboard_router
 
 app = FastAPI()
 
@@ -22,3 +23,4 @@ def read_root(db: Session = Depends(get_db)):
     return {"status": "Database connected."}
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(onboarding_router, prefix="/api/v1")
+app.include_router(leaderboard_router, prefix="/api/v1")

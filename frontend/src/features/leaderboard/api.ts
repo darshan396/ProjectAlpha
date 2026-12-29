@@ -35,5 +35,28 @@ const MOCK_BY_SCOPE: Record<Scope, Athlete[]> = {
   ].map(([name, xp]) => ({ id: `global-${name}`, name: String(name), xp: Number(xp) })),
 };
 
-export const getLeaderboard = (scope: Scope) =>
-  request(`/leaderboard?scope=${scope.toLowerCase()}`, MOCK_BY_SCOPE[scope]);
+// Response of GET /leaderboard. `name` is the user's display_name in the database.
+interface LeaderboardResponse {
+  total?: number; // all ranked athletes, not just the rows returned
+  athletes: {
+    id: string | number;
+    rank?: number;
+    name: string | null;
+    xp: number;
+    isCurrentUser?: boolean;
+  }[];
+}
+
+export async function getLeaderboard(scope: Scope) {
+  const res = await request<LeaderboardResponse>(`/leaderboard?scope=${scope.toLowerCase()}`, {
+    athletes: MOCK_BY_SCOPE[scope],
+  });
+  const athletes: Athlete[] = res.athletes.map((row) => ({
+    id: String(row.id),
+    rank: row.rank,
+    name: row.name?.trim() || 'Athlete',
+    xp: row.xp,
+    isYou: row.isCurrentUser,
+  }));
+  return { athletes, total: res.total };
+}

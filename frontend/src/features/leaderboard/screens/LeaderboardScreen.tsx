@@ -9,7 +9,7 @@ import AthleteRow from '../components/AthleteRow';
 import ScopeTabs from '../components/ScopeTabs';
 import StickyUserBar from '../components/StickyUserBar';
 import YourRankCard from '../components/YourRankCard';
-import type { Athlete, Scope } from '../types';
+import type { Athlete, Ranked, Scope } from '../types';
 import s from './LeaderboardScreen.styles';
 
 export default function LeaderboardScreen() {
@@ -17,6 +17,7 @@ export default function LeaderboardScreen() {
   const { name, xp } = useSession();
   const [scope, setScope] = useState<Scope>('Gym');
   const [others, setOthers] = useState<Athlete[]>([]);
+  const [total, setTotal] = useState<number>();
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -24,7 +25,9 @@ export default function LeaderboardScreen() {
     setError('');
     getLeaderboard(scope)
       .then((d) => {
-        if (live) setOthers(d);
+        if (!live) return;
+        setOthers(d.athletes);
+        setTotal(d.total);
       })
       .catch((e) => {
         if (live) setError((e as Error).message);
@@ -34,12 +37,15 @@ export default function LeaderboardScreen() {
     };
   }, [scope]);
 
-  const ranked = [
-    ...others.filter((a) => !a.isYou),
-    { id: 'you', name: name ?? 'You', xp, isYou: true },
-  ]
-    .sort((a, b) => b.xp - a.xp)
-    .map((a, i) => ({ ...a, rank: i + 1 }));
+  // The server sends each rank. Mock rows have none, so those are ranked here.
+  const fromServer = others.some((a) => a.rank !== undefined);
+  const ranked = (
+    fromServer
+      ? others
+      : [...others, { id: 'you', name: name ?? 'You', xp, isYou: true }]
+          .sort((a, b) => b.xp - a.xp)
+          .map((a, i) => ({ ...a, rank: i + 1 }))
+  ) as Ranked[];
 
   const index = ranked.findIndex((a) => a.isYou);
   const you = ranked[index];
@@ -60,7 +66,7 @@ export default function LeaderboardScreen() {
                 you={you}
                 above={ranked[index - 1]}
                 scope={scope}
-                total={ranked.length}
+                total={total ?? ranked.length}
               />
             )}
           </View>
