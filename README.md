@@ -1,15 +1,16 @@
 # Project-Alpha
 
-Full-stack fitness tracking application organized as a monorepo with a React Native (Expo) frontend and a FastAPI + MySQL backend (in development) sharing a single API contract.
+Full-stack fitness tracking application structured as a monorepo with a React Native (Expo) client and a FastAPI + MySQL backend (in development) aligned to a shared `/api/v1` API contract.
 
-## Key Features (Frontend)
+## Architecture Overview
 
-- **Workout Hub & Logger**: Live gradient HUD (**Timer**, **XP**, **Volume**, **Sets**, **Reps**), rest timer banner, PR detection, and receipt modal.
-- **Custom & Predefined Workouts**: Create, rename, edit, and save reusable custom routines with live cross-group exercise search; hide/remove and restore the 5 built-in splits (**Push**, **Pull**, **Legs**, **Upper Power**, **Core & Stability**).
-- **Swipeable Navigation**: Smooth horizontal swipe pager between **Workout ↔ Leaderboard ↔ Profile** with an animated Volt tab indicator.
-- **Dual Leaderboards**: Animated **XP Rank** and **Strength** boards with `Gym`, `City`, `Country`, and `Global` scopes.
-- **Profile & Gamification**: 8 animal tiers / 24 stages (`Bull` → `Dragon`), tier roadmap modal, calorie/macro meal logging, gym reviews, and activity history.
-- **Dark Theme Consistency**: Obsidian & Volt UI across all screens, modals, and custom confirmation dialogs (`ConfirmModal`).
+| Package | Stack / Format | Role | Status |
+| --- | --- | --- | --- |
+| `frontend/` | React Native (Expo), TypeScript, React Navigation, Zustand | Cross-platform client with persisted local state and mock API fallback via `apiClient.ts` | Active |
+| `backend/` | FastAPI, MySQL, Alembic | REST API server, database migrations, and DB scripts (`setup_db.py`, `seed.py`) | In development |
+| `docs/` | Markdown & printable HTML | Shared `/api/v1` contract and reviewed 15-domain route specification | Active |
+
+Refer to each package's README for implementation details, setup instructions, and current gaps.
 
 ## Repository Structure
 
@@ -32,20 +33,20 @@ Project Alpha/
 │   ├── scripts/               # setup_db.py, seed.py
 │   └── src/                   # core/ and modules/
 └── docs/
-    ├── API_CONTRACT.md                    # Shared request/response schemas (/api/v1)
-    ├── API_ROUTES_FINAL.md                # Reviewed final backend route spec (15 domains)
+    ├── API_CONTRACT.md                     # Shared request/response schemas (/api/v1)
+    ├── API_ROUTES_FINAL.md                 # Reviewed final backend route spec (15 domains)
     └── Project-Alpha_API_Routes_Final.html # Print-ready A4 PDF version of final routes
 ```
 
 ## Connecting Frontend & Backend
 
 1. Copy `frontend/.env.example` to `frontend/.env`.
-2. Set up and start the backend on port `3000` (see the [Backend Guide](backend/README.md)).
+2. Configure and start the backend on port `3000` (see the [Backend Guide](backend/README.md)).
 3. Set `EXPO_PUBLIC_API_URL` in `frontend/.env`:
    - Web / iOS Simulator: `http://localhost:3000`
    - Android Emulator: `http://10.0.2.2:3000`
    - Physical device (Expo Go): `http://<your-computer-lan-ip>:3000`
-4. Restart Expo so the updated public environment variable is picked up:
+4. Restart Expo with a cleared cache so the updated public environment variable takes effect:
    ```bash
    cd frontend
    npx expo start -c
@@ -53,7 +54,7 @@ Project Alpha/
 
 In development, `frontend/src/services/apiClient.ts` resolves the base URL from `EXPO_PUBLIC_API_URL` (or detects the local Expo dev server host on port `3000`).
 
-> The API endpoints are not all built yet. Point `EXPO_PUBLIC_API_URL` at your running backend only for implemented routes.
+> Not all API endpoints are implemented yet. Point `EXPO_PUBLIC_API_URL` at a running backend only for completed routes.
 
 ## Documentation
 
@@ -65,7 +66,7 @@ In development, `frontend/src/services/apiClient.ts` resolves the base URL from 
 
 ## Git Workflow
 
-Keep frontend and backend changes in focused, Conventional Commit messages with scopes:
+Keep frontend and backend changes scoped using Conventional Commits:
 
 ```text
 feat(frontend): add rest timer controls
