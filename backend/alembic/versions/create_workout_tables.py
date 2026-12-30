@@ -8,12 +8,32 @@ depends_on = None
 
 
 def upgrade():
+
     op.create_table(
-        "exercises",
-        sa.Column("id", sa.BigInteger(), primary_key=True),
-        sa.Column("name", sa.String(100), nullable=False, unique=True),
-        sa.Column("muscle_group", sa.String(50), nullable=False),
+    "exercises",
+    sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
+    sa.Column("name", sa.String(100), nullable=False, unique=True),
+    sa.Column("primary_muscle", sa.String(50), nullable=False),
+    sa.Column("secondary_muscles", sa.JSON(), nullable=False),
+    sa.Column("equipment", sa.String(50), nullable=False),
+    sa.Column("exercise_type", sa.String(30), nullable=False, server_default="strength"),
+    sa.Column("movement_pattern", sa.String(30), nullable=False),
+    sa.Column("is_compound", sa.Boolean(), nullable=False, server_default=sa.false()),
+    sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
+
+    op.create_index(
+    "ix_exercises_primary_muscle",
+    "exercises",
+    ["primary_muscle"],
+    )
+
+    op.create_index(
+    "ix_exercises_equipment",
+    "exercises",
+    ["equipment"],
+    )
+
     op.create_table(
         "workouts",
         sa.Column("id", sa.BigInteger(), primary_key=True),

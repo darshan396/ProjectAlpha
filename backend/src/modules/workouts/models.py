@@ -14,19 +14,77 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     text,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
+from sqlalchemy.dialects.mysql import JSON
 from src.core.database import Base
+
 
 
 class Exercise(Base):
     __tablename__ = "exercises"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True)
-    muscle_group: Mapped[str] = mapped_column(String(50))
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
 
+    name: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        unique=True,
+    )
+
+    primary_muscle: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+    )
+
+    secondary_muscles: Mapped[list] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
+
+    equipment: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+    )
+
+    exercise_type: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="strength",
+    )
+
+    movement_pattern: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+    )
+
+    is_compound: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+    )
+
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    workout_entries = relationship(
+        "WorkoutExercise",
+        back_populates="exercise",
+    )
+
+    __table_args__ = (
+        Index("ix_exercises_primary_muscle", "primary_muscle"),
+        Index("ix_exercises_equipment", "equipment"),
+    )
 
 class Workout(Base):
     __tablename__ = "workouts"
