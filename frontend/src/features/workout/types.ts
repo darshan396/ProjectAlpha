@@ -31,3 +31,31 @@ export interface Receipt {
   prevXp?: number;
   prs?: string[];
 }
+
+export interface WorkoutExercisePlan {
+  id: string;
+  name: string;
+  sets: number;
+  reps: string; // Supports exact values ("10") and ranges ("8-10")
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  focus: string;
+  estMinutes: number;
+  exercises: WorkoutExercisePlan[];
+}
+
+export interface ActiveSet {
+  id: string;
+  weight: string;
+  reps: string;
+  done: boolean;
+}
+
+export interface ActiveExercise {
+  id: string;
+  name: string;
+  sets: ActiveSet[];
+}

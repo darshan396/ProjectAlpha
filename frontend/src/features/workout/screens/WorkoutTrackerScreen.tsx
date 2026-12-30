@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
@@ -8,19 +8,25 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ConfirmModal from '../../../components/ConfirmModal';
 import { EXERCISE_BY_ID } from '../../../constants/exercises';
+import { withAlpha } from '../../../constants/tiers';
 import type { AppStackParams, TabParams } from '../../../navigation/types';
 import { usePreferences } from '../../../store/preferences';
 import { useSession } from '../../../store/session';
 import { colors } from '../../../theme/colors';
+import { radius, spacing } from '../../../theme/spacing';
 import { ui } from '../../../theme/typography';
 import { formatDate, formatWeight } from '../../../utils/format';
 import { saveWorkout } from '../api';
+import ActiveExerciseEditModal from '../components/ActiveExerciseEditModal';
 import CustomWorkoutModal from '../components/CustomWorkoutModal';
 import ExercisePicker from '../components/ExercisePicker';
 import LogExerciseCard from '../components/LogExerciseCard';
 import PredefinedWorkoutsModal from '../components/PredefinedWorkoutsModal';
 import RestTimerBanner from '../components/RestTimerBanner';
 import SummaryCard from '../components/SummaryCard';
+import WorkoutTemplateEditModal, {
+  type ExercisePlanMap,
+} from '../components/WorkoutTemplateEditModal';
 import { PREDEFINED_WORKOUTS, summarize, useWorkout } from '../store';
 import type { WorkoutTemplate } from '../types';
 import s from './WorkoutTrackerScreen.styles';
@@ -75,8 +81,18 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   const { unit, toggleUnit } = usePreferences();
 
   const [picking, setPicking] = useState(false);
+  const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
+  const [editingActiveId, setEditingActiveId] = useState<string | null>(null);
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<WorkoutTemplate | null>(null);
+  const [editTarget, setEditTarget] = useState<{
+    template: WorkoutTemplate;
+    isCustom: boolean;
+  } | null>(null);
+  const [predefinedOverrides, setPredefinedOverrides] = useState<
+    Record<string, WorkoutTemplate>
+  >({});
+  const [templatePlans, setTemplatePlans] = useState<Record<string, ExercisePlanMap>>({});
   const [predefinedModalOpen, setPredefinedModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -88,10 +104,20 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     [exercises],
   );
 
+  const allPredefined = useMemo(
+    () => PREDEFINED_WORKOUTS.map((tpl) => predefinedOverrides[tpl.id] ?? tpl),
+    [predefinedOverrides],
+  );
+
   const visiblePredefined = useMemo(() => {
     const hidden = new Set(hiddenPredefinedIds);
-    return PREDEFINED_WORKOUTS.filter((tpl) => !hidden.has(tpl.id));
-  }, [hiddenPredefinedIds]);
+    return allPredefined.filter((tpl) => !hidden.has(tpl.id));
+  }, [allPredefined, hiddenPredefinedIds]);
+
+  const editingActiveEntry = useMemo(
+    () => exercises.find((e) => e.exerciseId === editingActiveId) ?? null,
+    [exercises, editingActiveId],
+  );
 
   useEffect(() => {
     if (!startedAt) {
@@ -136,9 +162,142 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     setCustomModalOpen(true);
   };
 
-  const openEditCustom = (tpl: WorkoutTemplate) => {
-    setEditingTemplate(tpl);
-    setCustomModalOpen(true);
+  const openTemplateEditor = (tpl: WorkoutTemplate, isCustom: boolean) => {
+    setEditTarget({ template: tpl, isCustom });
+  };
+
+  const applyPlanToActiveWorkout = (templateId: string) => {
+    const plan = templatePlans[templateId];
+    if (!plan) return;
+    useWorkout.setState((prev) => ({
+      exercises: prev.exercises.map((entry) => {
+        const target = plan[entry.exerciseId];
+        if (!target) return entry;
+        const desiredCount = Math.max(1, target.sets);
+        const base = entry.sets[0] ?? {
+          weightKg: 0,
+          reps: target.reps,
+          done: false,
+        };
+        const nextSets = Array.from({ length: desiredCount }, (_, idx) => {
+          const existing = entry.sets[idx];
+          if (existing) {
+            return { ...existing, reps: target.reps, done: false };
+          }
+          const cloned = { ...base, reps: target.reps, done: false };
+          if (
+            'id' in cloned &&
+            typeof (cloned as { id?: unknown }).id === 'string'
+          ) {
+            (cloned as { id: string }).id = `${Date.now()}-${idx}-${Math.random()
+              .toString(36)
+              .slice(2, 6)}`;
+          }
+          return cloned;
+        }) as typeof entry.sets;
+        return { ...entry, sets: nextSets };
+      }),
+    }));
+  };
+
+  const confirmStartTemplate = (tpl: WorkoutTemplate) => {
+    const plan = templatePlans[tpl.id];
+    const totalSets = tpl.exerciseIds.reduce(
+      (sum, id) => sum + (plan?.[id]?.sets ?? 3),
+      0,
+    );
+    setConfirmState({
+      title: `Start ${tpl.name}?`,
+      message: `${tpl.exerciseIds.length} exercises · ${totalSets} sets${
+        tpl.estMinutes ? ` · ~${tpl.estMinutes} min` : ''
+      }. Ready to begin?`,
+      confirmLabel: 'Start workout',
+      icon: 'play-circle-outline',
+      onConfirm: () => {
+        setConfirmState(null);
+        startTemplate(tpl);
+        applyPlanToActiveWorkout(tpl.id);
+      },
+    });
+  };
+
+  const handleSaveTemplateEdit = ({
+    template,
+    isCustom,
+    name,
+    focus,
+    exerciseIds,
+    plan,
+  }: {
+    template: WorkoutTemplate;
+    isCustom: boolean;
+    name: string;
+    focus: string;
+    exerciseIds: string[];
+    plan: ExercisePlanMap;
+  }) => {
+    const resolvedFocus = focus || `${exerciseIds.length} exercises`;
+    const totalSets = exerciseIds.reduce((sum, id) => sum + (plan[id]?.sets ?? 3), 0);
+    const estMinutes = Math.max(10, Math.round(totalSets * 3));
+
+    setTemplatePlans((prev) => ({ ...prev, [template.id]: plan }));
+
+    if (isCustom) {
+      updateCustomTemplate(template.id, {
+        name,
+        focus: resolvedFocus,
+        exerciseIds,
+      });
+    } else {
+      setPredefinedOverrides((prev) => ({
+        ...prev,
+        [template.id]: {
+          ...template,
+          name,
+          focus: resolvedFocus,
+          exerciseIds,
+          estMinutes,
+        },
+      }));
+    }
+  };
+
+  const handlePickerPick = (exerciseId: string) => {
+    if (!swapTargetId) {
+      add(exerciseId);
+      return;
+    }
+    if (exerciseId !== swapTargetId) {
+      const existsInOtherSlot = exercises.some(
+        (entry) => entry.exerciseId === exerciseId,
+      );
+      if (!existsInOtherSlot) {
+        useWorkout.setState((prev) => ({
+          exercises: prev.exercises.map((entry) =>
+            entry.exerciseId === swapTargetId ? { ...entry, exerciseId } : entry,
+          ),
+        }));
+      }
+    }
+    setSwapTargetId(null);
+    setPicking(false);
+  };
+
+  const confirmDeleteActiveExercise = (exerciseId: string) => {
+    const exName = EXERCISE_BY_ID[exerciseId]?.name ?? 'this exercise';
+    setConfirmState({
+      title: 'Delete exercise?',
+      message: `Remove "${exName}" and its sets from this active workout?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: 'trash-outline',
+      onConfirm: () => {
+        setConfirmState(null);
+        useWorkout.setState((prev) => ({
+          exercises: prev.exercises.filter((entry) => entry.exerciseId !== exerciseId),
+        }));
+      },
+    });
   };
 
   const confirmDiscard = () => {
@@ -185,6 +344,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   };
 
   const finish = async () => {
+    if (saving) return;
     setSaving(true);
     try {
       await saveWorkout(summary);
@@ -207,18 +367,29 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   };
 
   const renderTemplateCard = (tpl: WorkoutTemplate, custom = false) => {
-    const previewNames = tpl.exerciseIds
+    const plan = templatePlans[tpl.id];
+    const previewPills = tpl.exerciseIds
       .slice(0, 3)
-      .map((id) => EXERCISE_BY_ID[id]?.name)
-      .filter((name): name is string => Boolean(name));
-    const extraCount = Math.max(0, tpl.exerciseIds.length - previewNames.length);
+      .map((id) => {
+        const def = EXERCISE_BY_ID[id] as { name?: string; type?: string } | undefined;
+        if (!def?.name) return null;
+        const target = plan?.[id];
+        const suffix = target
+          ? ` · ${target.sets}×${target.reps}${def.type === 'time' ? 's' : ''}`
+          : '';
+        return { key: id, label: `${def.name}${suffix}` };
+      })
+      .filter((item): item is { key: string; label: string } => Boolean(item));
+    const extraCount = Math.max(0, tpl.exerciseIds.length - previewPills.length);
     const iconName = custom ? 'sparkles-outline' : TEMPLATE_ICONS[tpl.id] ?? 'barbell-outline';
 
     return (
       <Pressable
         key={tpl.id}
         style={[s.templateCard, custom && s.customCard]}
-        onPress={() => startTemplate(tpl)}
+        onPress={() => openTemplateEditor(tpl, custom)}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${tpl.name}`}
       >
         <View style={s.templateTop}>
           <View style={s.templateIdentity}>
@@ -240,19 +411,17 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
           </View>
 
           <View style={s.templateActions}>
-            {custom && (
-              <Pressable
-                style={s.editTplBtn}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  openEditCustom(tpl);
-                }}
-                hitSlop={8}
-                accessibilityLabel={`Rename or edit ${tpl.name}`}
-              >
-                <Ionicons name="create-outline" size={15} color={colors.text} />
-              </Pressable>
-            )}
+            <Pressable
+              style={s.editTplBtn}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                openTemplateEditor(tpl, custom);
+              }}
+              hitSlop={8}
+              accessibilityLabel={`Edit ${tpl.name}`}
+            >
+              <Ionicons name="create-outline" size={15} color={colors.text} />
+            </Pressable>
             <Pressable
               style={s.deleteTplBtn}
               onPress={(e) => {
@@ -272,18 +441,27 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
                 color={colors.danger}
               />
             </Pressable>
-            <View style={s.playPill}>
+            <Pressable
+              style={s.playPill}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                confirmStartTemplate(tpl);
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Start ${tpl.name}`}
+            >
               <Ionicons name="play" size={12} color={colors.black} />
               <Text style={s.playText}>Start</Text>
-            </View>
+            </Pressable>
           </View>
         </View>
 
-        {previewNames.length > 0 && (
+        {previewPills.length > 0 && (
           <View style={s.exercisePreviewRow}>
-            {previewNames.map((name) => (
-              <View key={name} style={s.previewPill}>
-                <Text style={s.previewText}>{name}</Text>
+            {previewPills.map((pill) => (
+              <View key={pill.key} style={s.previewPill}>
+                <Text style={s.previewText}>{pill.label}</Text>
               </View>
             ))}
             {extraCount > 0 && (
@@ -311,6 +489,30 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   };
 
   const off = !summary.sets || saving;
+
+  const confirmFinish = () => {
+    if (off) return;
+    const incompleteSets = exercises.reduce(
+      (sum, ex) => sum + ex.sets.filter((st) => !st.done).length,
+      0,
+    );
+    const stats = `${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'} · ${formatWeight(summary.volumeKg, unit)}`;
+    const message =
+      incompleteSets > 0
+        ? `${stats}. You still have ${incompleteSets} unchecked ${incompleteSets === 1 ? 'set' : 'sets'} that won't be logged. Finish anyway?`
+        : `${stats}. Save and complete this workout?`;
+
+    setConfirmState({
+      title: 'Finish workout?',
+      message,
+      confirmLabel: 'Finish workout',
+      icon: 'checkmark-circle-outline',
+      onConfirm: () => {
+        setConfirmState(null);
+        void finish();
+      },
+    });
+  };
 
   return (
     <ScrollView
@@ -394,7 +596,10 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
               </Pressable>
               <Pressable
                 style={[ui.buttonSecondary, s.emptyBtn]}
-                onPress={() => setPicking(true)}
+                onPress={() => {
+                  setSwapTargetId(null);
+                  setPicking(true);
+                }}
               >
                 <Ionicons name="flash-outline" size={17} color={colors.volt} />
                 <Text style={ui.buttonSecondaryText}>Quick add</Text>
@@ -483,17 +688,62 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
       )}
 
       {exercises.map((e) => (
-        <LogExerciseCard key={e.exerciseId} entry={e} onStartRest={startRest} />
+        <View key={e.exerciseId} style={local.activeBlock}>
+          <LogExerciseCard entry={e} onStartRest={startRest} />
+          <View style={local.activeToolbar}>
+            <Pressable
+              style={local.toolChip}
+              onPress={() => {
+                setSwapTargetId(e.exerciseId);
+                setPicking(true);
+              }}
+            >
+              <Ionicons
+                name="swap-horizontal-outline"
+                size={13}
+                color={colors.textSecondary}
+              />
+              <Text style={local.toolText}>Swap</Text>
+            </Pressable>
+
+            <Pressable
+              style={local.toolChip}
+              onPress={() => setEditingActiveId(e.exerciseId)}
+            >
+              <Ionicons name="create-outline" size={13} color={colors.volt} />
+              <Text style={[local.toolText, { color: colors.volt }]}>
+                Sets & reps
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={[local.toolChip, local.toolChipDanger]}
+              onPress={() => confirmDeleteActiveExercise(e.exerciseId)}
+              accessibilityLabel={`Delete ${EXERCISE_BY_ID[e.exerciseId]?.name ?? 'exercise'}`}
+            >
+              <Ionicons name="trash-outline" size={13} color={colors.danger} />
+              <Text style={[local.toolText, { color: colors.danger }]}>
+                Remove
+              </Text>
+            </Pressable>
+          </View>
+        </View>
       ))}
 
       {exercises.length > 0 && (
         <>
-          <Pressable style={ui.buttonSecondary} onPress={() => setPicking(true)}>
+          <Pressable
+            style={ui.buttonSecondary}
+            onPress={() => {
+              setSwapTargetId(null);
+              setPicking(true);
+            }}
+          >
             <Ionicons name="add-circle-outline" size={19} color={colors.volt} />
             <Text style={ui.buttonSecondaryText}>Add exercise</Text>
           </Pressable>
 
-          <Pressable style={[ui.button, off && s.off]} disabled={off} onPress={finish}>
+          <Pressable style={[ui.button, off && s.off]} disabled={off} onPress={confirmFinish}>
             <Ionicons name="checkmark-circle" size={19} color={colors.black} />
             <Text style={ui.buttonText}>{saving ? 'Saving...' : 'Finish workout'}</Text>
           </Pressable>
@@ -503,8 +753,36 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
       <ExercisePicker
         visible={picking}
         selectedIds={activeExerciseIds}
-        onClose={() => setPicking(false)}
-        onPick={add}
+        onClose={() => {
+          setPicking(false);
+          setSwapTargetId(null);
+        }}
+        onPick={handlePickerPick}
+      />
+
+      <WorkoutTemplateEditModal
+        visible={Boolean(editTarget)}
+        template={editTarget?.template ?? null}
+        isCustom={editTarget?.isCustom ?? false}
+        initialPlan={editTarget ? templatePlans[editTarget.template.id] : undefined}
+        onClose={() => setEditTarget(null)}
+        onSave={handleSaveTemplateEdit}
+      />
+
+      <ActiveExerciseEditModal
+        visible={Boolean(editingActiveEntry)}
+        exerciseId={editingActiveEntry?.exerciseId ?? null}
+        sets={editingActiveEntry?.sets ?? []}
+        unit={unit}
+        onClose={() => setEditingActiveId(null)}
+        onSave={(exerciseId, nextSets) => {
+          useWorkout.setState((prev) => ({
+            exercises: prev.exercises.map((entry) =>
+              entry.exerciseId === exerciseId ? { ...entry, sets: nextSets } : entry,
+            ),
+          }));
+          setEditingActiveId(null);
+        }}
       />
 
       <CustomWorkoutModal
@@ -520,7 +798,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
           if (id) {
             updateCustomTemplate(id, { name, focus, exerciseIds });
             if (startNow) {
-              startTemplate({
+              confirmStartTemplate({
                 id,
                 name,
                 focus: focus || `${exerciseIds.length} exercises`,
@@ -532,7 +810,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
           } else {
             const created = saveCustomTemplate(name, focus, exerciseIds);
             if (startNow) {
-              startTemplate(created);
+              confirmStartTemplate(created);
             }
           }
         }}
@@ -540,7 +818,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
 
       <PredefinedWorkoutsModal
         visible={predefinedModalOpen}
-        allTemplates={PREDEFINED_WORKOUTS}
+        allTemplates={allPredefined}
         hiddenIds={hiddenPredefinedIds}
         onToggle={(id, isHidden) =>
           isHidden ? restorePredefinedTemplate(id) : removePredefinedTemplate(id)
@@ -563,3 +841,35 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     </ScrollView>
   );
 }
+
+const local = StyleSheet.create({
+  activeBlock: {
+    gap: 6,
+  },
+  activeToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
+  },
+  toolChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  toolChipDanger: {
+    backgroundColor: withAlpha(colors.danger, 0.1),
+    borderColor: withAlpha(colors.danger, 0.35),
+  },
+  toolText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+});
