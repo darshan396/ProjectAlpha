@@ -7,7 +7,7 @@ from argon2.exceptions import VerifyMismatchError
 from dotenv import load_dotenv
 
 load_dotenv()
-SECRET_KEY = os.getenv("JWT_SECRET")
+SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 ph = PasswordHasher()
 
