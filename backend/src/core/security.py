@@ -7,7 +7,8 @@ from argon2.exceptions import VerifyMismatchError
 from dotenv import load_dotenv
 
 load_dotenv()
-JWT_SECRET = os.environ["JWT_SECRET"]
+SECRET_KEY = os.getenv("JWT_SECRET")
+ALGORITHM = os.getenv("ALGORITHM")
 ph = PasswordHasher()
 
 
@@ -26,4 +27,4 @@ def verify_password(password_hash: str | None, password: str) -> bool:
 
 def create_token(user_id: int) -> str:
     expires = datetime.now(timezone.utc) + timedelta(days=7)
-    return jwt.encode({"sub": str(user_id), "exp": expires}, JWT_SECRET, algorithm="HS256") # type: ignore
+    return jwt.encode({"sub": str(user_id), "exp": expires}, SECRET_KEY, ALGORITHM) # type: ignore
