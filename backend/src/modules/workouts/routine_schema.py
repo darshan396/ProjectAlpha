@@ -1,8 +1,3 @@
-"""Pydantic schemas for reusable workout routines (/api/v1/workout-routines).
-
-Assumes Pydantic v2 (FastAPI's default). On Pydantic v1, swap
-`model_fields_set` for `__fields_set__` in routine_service.py.
-"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -50,11 +45,6 @@ class WorkoutRoutineCreate(BaseModel):
 
 
 class WorkoutRoutineUpdate(BaseModel):
-    """Every field optional; absent keys mean "leave unchanged".
-
-    `focus: null` clears the focus. `exercises: null` is rejected in the
-    service, because a routine must always keep at least one exercise.
-    """
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     focus: Optional[str] = Field(default=None, max_length=150)

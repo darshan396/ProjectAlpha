@@ -6,6 +6,7 @@ from src.modules.auth.router import router as auth_router
 from src.modules.users.router import router as onboarding_router
 from src.modules.leaderboard.router import router as leaderboard_router
 from src.modules.workouts.routine_router import router as routine_router
+from src.modules.workouts.workout_router import router as workout_router
 
 app = FastAPI()
 
@@ -26,3 +27,4 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(onboarding_router, prefix="/api/v1")
 app.include_router(leaderboard_router, prefix="/api/v1")
 app.include_router(routine_router, prefix="/api/v1")
+app.include_router(workout_router, prefix="/api/v1")

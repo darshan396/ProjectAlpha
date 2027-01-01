@@ -1,7 +1,4 @@
-"""/api/v1/workout-routines — reusable workout templates.
 
-Not to be confused with /workouts, which stores completed sessions.
-"""
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 

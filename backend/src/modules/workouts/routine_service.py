@@ -1,15 +1,4 @@
-"""CRUD for reusable workout routines.
 
-Enforced here, never on the client:
-- the owner is always the JWT user; any owner id in the body is ignored
-- routine lookups are filtered by user_id, so another user's routine is
-  indistinguishable from a missing one (404, not 403)
-- slugs are resolved to Exercise.id server side
-- duplicate slugs in one routine are rejected
-- sequence is 1-based and follows the submitted order
-- every field is validated *before* the ORM is mutated, so a rejected PATCH
-  leaves the stored routine untouched
-"""
 from __future__ import annotations
 
 from typing import Optional, Sequence
@@ -184,17 +173,16 @@ async def update_routine(
                 status.HTTP_400_BAD_REQUEST,
                 "exercises cannot be null; a routine needs at least one exercise",
             )
-        # Resolve first: a bad slug aborts before anything is modified.
         resolved = await _resolve_exercises(db, data.exercises)
 
     if "name" in provided and data.name is not None:
         routine.name = data.name
 
     if "focus" in provided:
-        routine.focus = data.focus  # already trimmed / nulled by the schema
+        routine.focus = data.focus  
 
     if resolved is not None:
-        routine.exercises.clear()  # delete-orphan cascade
+        routine.exercises.clear()  
         await db.flush()
         routine.exercises.extend(_build_children(resolved))
 

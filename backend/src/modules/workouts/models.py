@@ -102,19 +102,21 @@ class Workout(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
-    status: Mapped[str] = mapped_column(String(20), server_default=text("'in_progress'"))
+    title: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(
+        String(20), server_default=text("'in_progress'")
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime)
     xp_awarded: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     xp_date: Mapped[date | None] = mapped_column(Date)
-    duration:Mapped[int] = mapped_column(Integer)
+    duration: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
     exercises: Mapped[list["WorkoutExercise"]] = relationship(
         back_populates="workout",
         order_by="WorkoutExercise.sequence",
         cascade="all, delete-orphan",
     )
-
 
 class WorkoutExercise(Base):
     __tablename__ = "workout_exercises"
