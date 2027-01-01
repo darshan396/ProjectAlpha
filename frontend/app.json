@@ -13,14 +13,21 @@
     "android": {
       "backgroundColor": "#0A0C10",
       "predictiveBackGestureEnabled": false,
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "pan",
+      "package": "com.darshan_expo_1.projectalpha"
     },
     "web": {
       "favicon": "./assets/images/tiger-badge.png"
     },
     "plugins": [
       "expo-secure-store",
-      "expo-status-bar"
-    ]
+      "expo-status-bar",
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7c9073f2-fe73-4ec1-8406-86b2ff4d2b24"
+      }
+    }
   }
 }
