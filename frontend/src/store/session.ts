@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { tokenStorage } from '../services/tokenStorage';
+import { useWorkout } from '../features/workout/store';
 
 interface Session {
   name: string | null;
@@ -45,6 +46,7 @@ export const useSession = create<Session>()(
         })),
       signOut: async () => {
         await tokenStorage.clear();
+        useWorkout.getState().setCustomTemplates([]);
         set({ name: null, email: null, onboardingCompleted: true });
       },
       addXp: (n) => set((s) => ({ xp: Math.max(0, s.xp + Math.round(n)) })),

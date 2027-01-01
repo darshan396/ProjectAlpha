@@ -44,7 +44,7 @@ export default function CustomWorkoutModal({
     focus: string;
     exerciseIds: string[];
     startNow: boolean;
-  }) => void;
+  }) => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
   const safeTop = Math.max(16, Math.min(insets.top, 60) + 8);
@@ -56,6 +56,7 @@ export default function CustomWorkoutModal({
   const [group, setGroup] = useState<MuscleGroup | 'All'>('All');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [validationError, setValidationError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const wasVisible = useRef(false);
 
@@ -84,6 +85,7 @@ export default function CustomWorkoutModal({
       setQuery('');
       setGroup('All');
       setValidationError('');
+      setSaving(false);
       setKeyboardVisible(false);
     }
     wasVisible.current = visible;
@@ -113,7 +115,8 @@ export default function CustomWorkoutModal({
     );
   };
 
-  const handleSave = (startNow: boolean) => {
+  const handleSave = async (startNow: boolean) => {
+    if (saving) return;
     Keyboard.dismiss();
     const cleanName = name.trim();
     if (!cleanName) {
@@ -124,21 +127,36 @@ export default function CustomWorkoutModal({
       setValidationError('Select at least 1 exercise to save.');
       return;
     }
+    setSaving(true);
     setValidationError('');
-    onSave({
-      id: editingTemplate?.id,
-      name: cleanName,
-      focus: focus.trim(),
-      exerciseIds: selectedIds,
-      startNow,
-    });
-    onClose();
+    try {
+      await onSave({
+        id: editingTemplate?.id,
+        name: cleanName,
+        focus: focus.trim(),
+        exerciseIds: selectedIds,
+        startNow,
+      });
+      onClose();
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Unable to save workout.',
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const readyToSave = name.trim().length > 0 && selectedIds.length > 0;
+  const readyToSave = name.trim().length > 0 && selectedIds.length > 0 && !saving;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={() => {
+        if (!saving) onClose();
+      }}
+    >
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -166,7 +184,9 @@ export default function CustomWorkoutModal({
             </View>
             <Pressable
               style={styles.closeBtn}
+              disabled={saving}
               onPress={() => {
+                if (saving) return;
                 Keyboard.dismiss();
                 onClose();
               }}
@@ -318,19 +338,23 @@ export default function CustomWorkoutModal({
               <View style={styles.footer}>
                 <Pressable
                   style={[ui.buttonSecondary, styles.footerBtn, !readyToSave && styles.dimmed]}
-                  onPress={() => handleSave(false)}
+                  disabled={saving}
+                  onPress={() => void handleSave(false)}
                 >
                   <Ionicons name="bookmark-outline" size={17} color={colors.text} />
                   <Text style={ui.buttonSecondaryText}>
-                    {editingTemplate ? 'Save changes' : 'Save'}
+                    {saving ? 'Saving...' : editingTemplate ? 'Save changes' : 'Save'}
                   </Text>
                 </Pressable>
                 <Pressable
                   style={[ui.button, styles.footerBtnPrimary, !readyToSave && styles.dimmed]}
-                  onPress={() => handleSave(true)}
+                  disabled={saving}
+                  onPress={() => void handleSave(true)}
                 >
                   <Ionicons name="play" size={17} color={colors.black} />
-                  <Text style={ui.buttonText}>Save &amp; Start</Text>
+                  <Text style={ui.buttonText}>
+                    {saving ? 'Saving...' : 'Save & Start'}
+                  </Text>
                 </Pressable>
               </View>
             </View>

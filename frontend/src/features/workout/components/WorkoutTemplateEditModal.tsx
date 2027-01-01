@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -31,13 +32,36 @@ interface DraftExercise {
   reps: number;
 }
 
-type PickerMode = { type: 'add' } | { type: 'swap'; index: number } | null;
+type PickerMode =
+  | { type: 'add' }
+  | { type: 'swap'; index: number }
+  | null;
 
 const getExerciseDef = (id: string) =>
-  EXERCISE_BY_ID[id] as { name?: string; type?: string } | undefined;
+  EXERCISE_BY_ID[id] as
+    | { name?: string; type?: string }
+    | undefined;
 
 const defaultRepsFor = (id: string) =>
   getExerciseDef(id)?.type === 'time' ? 30 : 10;
+
+interface SavePayload {
+  template: WorkoutTemplate;
+  isCustom: boolean;
+  name: string;
+  focus: string;
+  exerciseIds: string[];
+  plan: ExercisePlanMap;
+}
+
+interface Props {
+  visible: boolean;
+  template: WorkoutTemplate | null;
+  isCustom: boolean;
+  initialPlan?: ExercisePlanMap;
+  onClose: () => void;
+  onSave: (payload: SavePayload) => Promise<void>;
+}
 
 export default function WorkoutTemplateEditModal({
   visible,
@@ -46,40 +70,35 @@ export default function WorkoutTemplateEditModal({
   initialPlan,
   onClose,
   onSave,
-}: {
-  visible: boolean;
-  template: WorkoutTemplate | null;
-  isCustom: boolean;
-  initialPlan?: ExercisePlanMap;
-  onClose: () => void;
-  onSave: (payload: {
-    template: WorkoutTemplate;
-    isCustom: boolean;
-    name: string;
-    focus: string;
-    exerciseIds: string[];
-    plan: ExercisePlanMap;
-  }) => void;
-}) {
+}: Props) {
   const [name, setName] = useState('');
   const [focus, setFocus] = useState('');
   const [items, setItems] = useState<DraftExercise[]>([]);
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
   const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible || !template) return;
+
     setName(template.name);
     setFocus(template.focus ?? '');
+
     setItems(
       template.exerciseIds.map((id) => ({
         exerciseId: id,
         sets: Math.max(1, initialPlan?.[id]?.sets ?? 3),
-        reps: Math.max(1, initialPlan?.[id]?.reps ?? defaultRepsFor(id)),
+        reps: Math.max(
+          1,
+          initialPlan?.[id]?.reps ?? defaultRepsFor(id),
+        ),
       })),
     );
+
     setPickerMode(null);
     setSearch('');
+    setError(null);
   }, [visible, template, initialPlan]);
 
   const allCatalog = useMemo(
@@ -96,15 +115,27 @@ export default function WorkoutTemplateEditModal({
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
+
     if (!q) return allCatalog;
-    return allCatalog.filter((entry) => entry.name.toLowerCase().includes(q));
+
+    return allCatalog.filter((entry) =>
+      entry.name.toLowerCase().includes(q),
+    );
   }, [allCatalog, search]);
 
-  const usedIds = useMemo(() => new Set(items.map((x) => x.exerciseId)), [items]);
+  const usedIds = useMemo(
+    () => new Set(items.map((item) => item.exerciseId)),
+    [items],
+  );
 
-  const updateItem = (index: number, patch: Partial<DraftExercise>) => {
+  const updateItem = (
+    index: number,
+    patch: Partial<DraftExercise>,
+  ) => {
     setItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+      prev.map((item, i) =>
+        i === index ? { ...item, ...patch } : item,
+      ),
     );
   };
 
@@ -114,6 +145,7 @@ export default function WorkoutTemplateEditModal({
 
   const handleSelectExercise = (selectedId: string) => {
     if (!pickerMode) return;
+
     if (pickerMode.type === 'add') {
       if (!usedIds.has(selectedId)) {
         setItems((prev) => [
@@ -127,38 +159,73 @@ export default function WorkoutTemplateEditModal({
       }
     } else {
       const targetIndex = pickerMode.index;
+
       const takenElsewhere = items.some(
-        (x, i) => i !== targetIndex && x.exerciseId === selectedId,
+        (item, i) =>
+          i !== targetIndex && item.exerciseId === selectedId,
       );
+
       if (!takenElsewhere) {
         updateItem(targetIndex, { exerciseId: selectedId });
       }
     }
+
     setPickerMode(null);
     setSearch('');
   };
 
-  const canSave = Boolean(template && name.trim().length > 0 && items.length > 0);
+  const canSave = Boolean(
+    template &&
+      name.trim().length > 0 &&
+      items.length > 0 &&
+      items.every((item) => item.sets > 0 && item.reps > 0),
+  );
 
-  const handleSave = () => {
-    if (!template || !canSave) return;
+  const handleSave = async () => {
+    if (!template || !canSave || saving) return;
+
     const plan: ExercisePlanMap = {};
+
     const exerciseIds = items.map((item) => {
       plan[item.exerciseId] = {
-        sets: Math.max(1, item.sets || 1),
-        reps: Math.max(1, item.reps || defaultRepsFor(item.exerciseId)),
+        sets: Math.max(1, item.sets),
+        reps: Math.max(
+          1,
+          item.reps || defaultRepsFor(item.exerciseId),
+        ),
       };
+
       return item.exerciseId;
     });
-    onSave({
-      template,
-      isCustom,
-      name: name.trim(),
-      focus: focus.trim(),
-      exerciseIds,
-      plan,
-    });
-    onClose();
+
+    setSaving(true);
+    setError(null);
+
+    try {
+      await onSave({
+        template,
+        isCustom,
+        name: name.trim(),
+        focus: focus.trim(),
+        exerciseIds,
+        plan,
+      });
+
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save workout.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const closePicker = () => {
+    setPickerMode(null);
+    setSearch('');
   };
 
   return (
@@ -167,9 +234,10 @@ export default function WorkoutTemplateEditModal({
       transparent
       animationType="slide"
       onRequestClose={() => {
+        if (saving) return;
+
         if (pickerMode) {
-          setPickerMode(null);
-          setSearch('');
+          closePicker();
         } else {
           onClose();
         }
@@ -179,27 +247,47 @@ export default function WorkoutTemplateEditModal({
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+        <Pressable
+          style={styles.backdrop}
+          disabled={saving}
+          onPress={onClose}
+        >
+          <Pressable
+            style={styles.sheet}
+            onPress={(e) => e.stopPropagation()}
+          >
             {pickerMode ? (
               <>
                 <View style={ui.row}>
                   <View style={styles.pickerHeaderLeft}>
                     <Pressable
-                      onPress={() => {
-                        setPickerMode(null);
-                        setSearch('');
-                      }}
+                      onPress={closePicker}
                       hitSlop={8}
                     >
-                      <Ionicons name="chevron-back" size={22} color={colors.text} />
+                      <Ionicons
+                        name="chevron-back"
+                        size={22}
+                        color={colors.text}
+                      />
                     </Pressable>
+
                     <Text style={ui.h2}>
-                      {pickerMode.type === 'add' ? 'Add exercise' : 'Change exercise'}
+                      {pickerMode.type === 'add'
+                        ? 'Add exercise'
+                        : 'Change exercise'}
                     </Text>
                   </View>
-                  <Pressable onPress={onClose} hitSlop={8}>
-                    <Ionicons name="close" size={22} color={colors.text} />
+
+                  <Pressable
+                    onPress={onClose}
+                    hitSlop={8}
+                    disabled={saving}
+                  >
+                    <Ionicons
+                      name="close"
+                      size={22}
+                      color={colors.text}
+                    />
                   </Pressable>
                 </View>
 
@@ -221,12 +309,14 @@ export default function WorkoutTemplateEditModal({
                     const isCurrent =
                       pickerMode.type === 'swap' &&
                       items[pickerMode.index]?.exerciseId === entry.id;
+
                     const disabled =
                       pickerMode.type === 'add'
                         ? usedIds.has(entry.id)
                         : items.some(
-                            (x, i) =>
-                              i !== pickerMode.index && x.exerciseId === entry.id,
+                            (item, i) =>
+                              i !== pickerMode.index &&
+                              item.exerciseId === entry.id,
                           );
 
                     return (
@@ -238,16 +328,21 @@ export default function WorkoutTemplateEditModal({
                           disabled && styles.catalogRowDisabled,
                         ]}
                         disabled={disabled}
-                        onPress={() => handleSelectExercise(entry.id)}
+                        onPress={() =>
+                          handleSelectExercise(entry.id)
+                        }
                       >
                         <Text
                           style={[
                             styles.catalogName,
-                            disabled && { color: colors.textMuted },
+                            disabled && {
+                              color: colors.textMuted,
+                            },
                           ]}
                         >
                           {entry.name}
                         </Text>
+
                         {isCurrent ? (
                           <Ionicons
                             name="checkmark-circle"
@@ -270,11 +365,15 @@ export default function WorkoutTemplateEditModal({
                       </Pressable>
                     );
                   })}
+
                   {filteredCatalog.length === 0 && (
                     <Text
                       style={[
                         ui.muted,
-                        { textAlign: 'center', paddingVertical: 16 },
+                        {
+                          textAlign: 'center',
+                          paddingVertical: 16,
+                        },
                       ]}
                     >
                       No matching exercises.
@@ -288,11 +387,23 @@ export default function WorkoutTemplateEditModal({
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={ui.h2}>Edit workout</Text>
                     <Text style={ui.muted}>
-                      {isCustom ? 'Custom workout' : 'Predefined workout'} · Edit exercises, sets & reps
+                      {isCustom
+                        ? 'Custom workout'
+                        : 'Predefined workout'}{' '}
+                      · Edit exercises, sets & reps
                     </Text>
                   </View>
-                  <Pressable onPress={onClose} hitSlop={8}>
-                    <Ionicons name="close" size={22} color={colors.text} />
+
+                  <Pressable
+                    onPress={onClose}
+                    hitSlop={8}
+                    disabled={saving}
+                  >
+                    <Ionicons
+                      name="close"
+                      size={22}
+                      color={colors.text}
+                    />
                   </Pressable>
                 </View>
 
@@ -324,7 +435,10 @@ export default function WorkoutTemplateEditModal({
                   </View>
 
                   <View style={[ui.row, { marginTop: 4 }]}>
-                    <Text style={ui.label}>Exercises ({items.length})</Text>
+                    <Text style={ui.label}>
+                      Exercises ({items.length})
+                    </Text>
+
                     <Pressable
                       style={styles.addBtn}
                       onPress={() => {
@@ -332,8 +446,14 @@ export default function WorkoutTemplateEditModal({
                         setPickerMode({ type: 'add' });
                       }}
                     >
-                      <Ionicons name="add" size={16} color={colors.volt} />
-                      <Text style={styles.addBtnText}>Add exercise</Text>
+                      <Ionicons
+                        name="add"
+                        size={16}
+                        color={colors.volt}
+                      />
+                      <Text style={styles.addBtnText}>
+                        Add exercise
+                      </Text>
                     </Pressable>
                   </View>
 
@@ -348,19 +468,32 @@ export default function WorkoutTemplateEditModal({
                     const isTime = def?.type === 'time';
 
                     return (
-                      <View key={`${item.exerciseId}-${idx}`} style={styles.exCard}>
+                      <View
+                        key={`${item.exerciseId}-${idx}`}
+                        style={styles.exCard}
+                      >
                         <View style={styles.exTop}>
-                          <Text style={styles.exIndex}>{idx + 1}</Text>
+                          <Text style={styles.exIndex}>
+                            {idx + 1}
+                          </Text>
+
                           <Pressable
                             style={styles.exNameBtn}
                             onPress={() => {
                               setSearch('');
-                              setPickerMode({ type: 'swap', index: idx });
+                              setPickerMode({
+                                type: 'swap',
+                                index: idx,
+                              });
                             }}
                           >
-                            <Text style={styles.exName} numberOfLines={1}>
+                            <Text
+                              style={styles.exName}
+                              numberOfLines={1}
+                            >
                               {def?.name ?? item.exerciseId}
                             </Text>
+
                             <Ionicons
                               name="swap-horizontal-outline"
                               size={15}
@@ -372,7 +505,9 @@ export default function WorkoutTemplateEditModal({
                             style={styles.deleteBtn}
                             onPress={() => removeItem(idx)}
                             hitSlop={6}
-                            accessibilityLabel={`Delete ${def?.name ?? 'exercise'}`}
+                            accessibilityLabel={`Delete ${
+                              def?.name ?? 'exercise'
+                            }`}
                           >
                             <Ionicons
                               name="trash-outline"
@@ -385,12 +520,16 @@ export default function WorkoutTemplateEditModal({
                         <View style={styles.controlsRow}>
                           <View style={styles.controlCol}>
                             <Text style={ui.label}>Sets</Text>
+
                             <View style={styles.stepper}>
                               <Pressable
                                 style={styles.stepBtn}
                                 onPress={() =>
                                   updateItem(idx, {
-                                    sets: Math.max(1, item.sets - 1),
+                                    sets: Math.max(
+                                      1,
+                                      item.sets - 1,
+                                    ),
                                   })
                                 }
                               >
@@ -400,22 +539,32 @@ export default function WorkoutTemplateEditModal({
                                   color={colors.text}
                                 />
                               </Pressable>
+
                               <TextInput
                                 style={styles.stepInput}
                                 keyboardType="number-pad"
-                                value={item.sets === 0 ? '' : String(item.sets)}
+                                value={
+                                  item.sets === 0
+                                    ? ''
+                                    : String(item.sets)
+                                }
                                 onChangeText={(val) =>
                                   updateItem(idx, {
                                     sets:
-                                      parseInt(val.replace(/[^0-9]/g, ''), 10) ||
-                                      0,
+                                      parseInt(
+                                        val.replace(/[^0-9]/g, ''),
+                                        10,
+                                      ) || 0,
                                   })
                                 }
                               />
+
                               <Pressable
                                 style={styles.stepBtn}
                                 onPress={() =>
-                                  updateItem(idx, { sets: item.sets + 1 })
+                                  updateItem(idx, {
+                                    sets: item.sets + 1,
+                                  })
                                 }
                               >
                                 <Ionicons
@@ -428,7 +577,10 @@ export default function WorkoutTemplateEditModal({
                           </View>
 
                           <View style={styles.controlCol}>
-                            <Text style={ui.label}>{isTime ? 'Sec' : 'Reps'}</Text>
+                            <Text style={ui.label}>
+                              {isTime ? 'Sec' : 'Reps'}
+                            </Text>
+
                             <View style={styles.stepper}>
                               <Pressable
                                 style={styles.stepBtn}
@@ -447,23 +599,32 @@ export default function WorkoutTemplateEditModal({
                                   color={colors.text}
                                 />
                               </Pressable>
+
                               <TextInput
                                 style={styles.stepInput}
                                 keyboardType="number-pad"
-                                value={item.reps === 0 ? '' : String(item.reps)}
+                                value={
+                                  item.reps === 0
+                                    ? ''
+                                    : String(item.reps)
+                                }
                                 onChangeText={(val) =>
                                   updateItem(idx, {
                                     reps:
-                                      parseInt(val.replace(/[^0-9]/g, ''), 10) ||
-                                      0,
+                                      parseInt(
+                                        val.replace(/[^0-9]/g, ''),
+                                        10,
+                                      ) || 0,
                                   })
                                 }
                               />
+
                               <Pressable
                                 style={styles.stepBtn}
                                 onPress={() =>
                                   updateItem(idx, {
-                                    reps: item.reps + (isTime ? 5 : 1),
+                                    reps:
+                                      item.reps + (isTime ? 5 : 1),
                                   })
                                 }
                               >
@@ -481,23 +642,40 @@ export default function WorkoutTemplateEditModal({
                   })}
                 </ScrollView>
 
+                {error && (
+                  <Text style={styles.errorText}>
+                    {error}
+                  </Text>
+                )}
+
                 <View style={styles.footer}>
                   <Pressable
-                    style={[ui.buttonSecondary, { flex: 1 }]}
+                    style={[
+                      ui.buttonSecondary,
+                      { flex: 1 },
+                    ]}
                     onPress={onClose}
+                    disabled={saving}
                   >
-                    <Text style={ui.buttonSecondaryText}>Cancel</Text>
+                    <Text style={ui.buttonSecondaryText}>
+                      Cancel
+                    </Text>
                   </Pressable>
+
                   <Pressable
                     style={[
                       ui.button,
                       { flex: 1 },
-                      !canSave && { opacity: 0.45 },
+                      (!canSave || saving) && {
+                        opacity: 0.45,
+                      },
                     ]}
-                    disabled={!canSave}
+                    disabled={!canSave || saving}
                     onPress={handleSave}
                   >
-                    <Text style={ui.buttonText}>Save changes</Text>
+                    <Text style={ui.buttonText}>
+                      {saving ? 'Saving...' : 'Save changes'}
+                    </Text>
                   </Pressable>
                 </View>
               </>
@@ -531,11 +709,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  scroll: { flexGrow: 0 },
-  scrollContent: { gap: spacing.sm, paddingBottom: spacing.xs },
-  field: { gap: 4 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  addBtnText: { color: colors.volt, fontSize: 12, fontWeight: '700' },
+  scroll: {
+    flexGrow: 0,
+  },
+  scrollContent: {
+    gap: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  field: {
+    gap: 4,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  addBtnText: {
+    color: colors.volt,
+    fontSize: 12,
+    fontWeight: '700',
+  },
   exCard: {
     backgroundColor: colors.surfaceAlt,
     borderRadius: radius.sm,
@@ -544,7 +737,11 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     gap: spacing.sm,
   },
-  exTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  exTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   exIndex: {
     width: 18,
     color: colors.textMuted,
@@ -566,7 +763,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 9,
   },
-  exName: { color: colors.text, fontSize: 14, fontWeight: '700', flex: 1 },
+  exName: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+    flex: 1,
+  },
   deleteBtn: {
     width: 34,
     height: 34,
@@ -575,8 +777,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  controlsRow: { flexDirection: 'row', gap: spacing.sm },
-  controlCol: { flex: 1, gap: 4 },
+  controlsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  controlCol: {
+    flex: 1,
+    gap: 4,
+  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -615,7 +823,21 @@ const styles = StyleSheet.create({
     borderColor: colors.voltBorder,
     backgroundColor: colors.voltDim,
   },
-  catalogRowDisabled: { opacity: 0.55 },
-  catalogName: { color: colors.text, fontSize: 14, fontWeight: '700', flex: 1 },
-  footer: { flexDirection: 'row', gap: spacing.sm },
+  catalogRowDisabled: {
+    opacity: 0.55,
+  },
+  catalogName: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+    flex: 1,
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  errorText: {
+    color: colors.danger,
+    fontSize: 12,
+  },
 });

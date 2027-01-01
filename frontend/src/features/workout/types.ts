@@ -1,4 +1,5 @@
 export interface WorkoutSet {
+  id?: string;
   weightKg: number;
   reps: number;
   done: boolean;
@@ -9,53 +10,66 @@ export interface LoggedExercise {
   sets: WorkoutSet[];
 }
 
-export interface WorkoutTemplate {
-  id: string;
-  name: string;
-  focus: string;
-  exerciseIds: readonly string[];
-  estMinutes?: number;
-  isCustom?: boolean;
-}
-
 export interface Receipt {
   id?: string;
   title?: string;
   date: string;
-  durationSec?: number;
+  durationSec: number;
   exercises: LoggedExercise[];
   sets: number;
-  totalReps?: number;
+  totalReps: number;
   volumeKg: number;
   xp: number;
   prevXp?: number;
   prs?: string[];
 }
 
-export interface WorkoutExercisePlan {
-  id: string;
-  name: string;
+export interface ExerciseTarget {
   sets: number;
-  reps: string; // Supports exact values ("10") and ranges ("8-10")
+  reps: number;
 }
 
 export interface WorkoutTemplate {
   id: string;
   name: string;
   focus: string;
-  estMinutes: number;
-  exercises: WorkoutExercisePlan[];
+  exerciseIds: readonly string[];
+  exercisePlans?: Record<string, ExerciseTarget>;
+  estMinutes?: number;
+  isCustom?: boolean;
 }
 
-export interface ActiveSet {
-  id: string;
-  weight: string;
-  reps: string;
-  done: boolean;
+export interface RoutineExercise {
+  exercise_id: number;
+  exercise_slug: string;
+  exercise_name?: string;
+  sequence?: number;
+  target_sets: number;
+  target_reps: number;
 }
 
-export interface ActiveExercise {
-  id: string;
+export interface WorkoutRoutine {
+  id: number;
   name: string;
-  sets: ActiveSet[];
+  focus: string | null;
+  created_at?: string;
+  exercises: RoutineExercise[];
+}
+
+export interface RoutineExercisePayload {
+  exercise_slug: string;
+  target_sets: number;
+  target_reps: number;
+}
+
+export interface CreateWorkoutRoutine {
+  name: string;
+  focus: string | null;
+  exercises: RoutineExercisePayload[];
+}
+
+export interface UpdateWorkoutRoutine {
+  name?: string;
+  focus?: string | null;
+  exercises?: RoutineExercisePayload[];
 }

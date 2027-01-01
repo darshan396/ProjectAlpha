@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
@@ -10,13 +10,20 @@ import ConfirmModal from '../../../components/ConfirmModal';
 import { EXERCISE_BY_ID } from '../../../constants/exercises';
 import { withAlpha } from '../../../constants/tiers';
 import type { AppStackParams, TabParams } from '../../../navigation/types';
+import { ApiError } from '../../../services/apiClient';
 import { usePreferences } from '../../../store/preferences';
 import { useSession } from '../../../store/session';
 import { colors } from '../../../theme/colors';
 import { radius, spacing } from '../../../theme/spacing';
 import { ui } from '../../../theme/typography';
 import { formatDate, formatWeight } from '../../../utils/format';
-import { saveWorkout } from '../api';
+import {
+  createWorkoutRoutine,
+  deleteWorkoutRoutine,
+  getWorkoutRoutines,
+  saveWorkout,
+  updateWorkoutRoutine,
+} from '../api';
 import ActiveExerciseEditModal from '../components/ActiveExerciseEditModal';
 import CustomWorkoutModal from '../components/CustomWorkoutModal';
 import ExercisePicker from '../components/ExercisePicker';
@@ -28,7 +35,11 @@ import WorkoutTemplateEditModal, {
   type ExercisePlanMap,
 } from '../components/WorkoutTemplateEditModal';
 import { PREDEFINED_WORKOUTS, summarize, useWorkout } from '../store';
-import type { WorkoutTemplate } from '../types';
+import type {
+  RoutineExercisePayload,
+  WorkoutRoutine,
+  WorkoutTemplate,
+} from '../types';
 import s from './WorkoutTrackerScreen.styles';
 
 interface ActiveRest {
@@ -55,6 +66,52 @@ const TEMPLATE_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name
   'pre-core': 'flame-outline',
 };
 
+function mapRoutineToTemplate(routine: WorkoutRoutine): WorkoutTemplate {
+  const ordered = [...routine.exercises].sort(
+    (a, b) => (a.sequence ?? 0) - (b.sequence ?? 0),
+  );
+  const exercisePlans: ExercisePlanMap = {};
+  const exerciseIds: string[] = [];
+  let totalSets = 0;
+
+  for (const item of ordered) {
+    exerciseIds.push(item.exercise_slug);
+    exercisePlans[item.exercise_slug] = {
+      sets: Math.max(1, item.target_sets),
+      reps: Math.max(1, item.target_reps),
+    };
+    totalSets += Math.max(1, item.target_sets);
+  }
+
+  return {
+    id: String(routine.id),
+    name: routine.name,
+    focus: routine.focus ?? '',
+    exerciseIds,
+    exercisePlans,
+    estMinutes: Math.max(
+      15,
+      totalSets > 0 ? Math.round(totalSets * 3) : exerciseIds.length * 10,
+    ),
+    isCustom: true,
+  };
+}
+
+function buildRoutineExercises(
+  exerciseIds: readonly string[],
+  plan?: ExercisePlanMap,
+): RoutineExercisePayload[] {
+  return exerciseIds.map((slug) => {
+    const def = EXERCISE_BY_ID[slug];
+    const target = plan?.[slug];
+    return {
+      exercise_slug: slug,
+      target_sets: Math.max(1, target?.sets ?? def?.defaultSets ?? 3),
+      target_reps: Math.max(1, target?.reps ?? def?.defaultTarget ?? 10),
+    };
+  });
+}
+
 export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams, 'Workout'>) {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<NativeStackNavigationProp<AppStackParams>>();
@@ -67,8 +124,8 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     hiddenPredefinedIds,
     add,
     startTemplate,
-    saveCustomTemplate,
-    updateCustomTemplate,
+    setCustomTemplates,
+    upsertCustomTemplate,
     deleteCustomTemplate,
     removePredefinedTemplate,
     restorePredefinedTemplate,
@@ -76,15 +133,16 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     completeWorkout,
     reset,
   } = useWorkout();
+  const userName = useSession((x) => x.name);
   const xp = useSession((x) => x.xp);
   const addXp = useSession((x) => x.addXp);
+  const signOut = useSession((x) => x.signOut);
   const { unit, toggleUnit } = usePreferences();
 
   const [picking, setPicking] = useState(false);
   const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
   const [editingActiveId, setEditingActiveId] = useState<string | null>(null);
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<WorkoutTemplate | null>(null);
   const [editTarget, setEditTarget] = useState<{
     template: WorkoutTemplate;
     isCustom: boolean;
@@ -92,9 +150,13 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   const [predefinedOverrides, setPredefinedOverrides] = useState<
     Record<string, WorkoutTemplate>
   >({});
-  const [templatePlans, setTemplatePlans] = useState<Record<string, ExercisePlanMap>>({});
   const [predefinedModalOpen, setPredefinedModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingRoutines, setLoadingRoutines] = useState(false);
+  const [routinesError, setRoutinesError] = useState<string | null>(null);
+  const [routinesUnauthorized, setRoutinesUnauthorized] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [rest, setRest] = useState<ActiveRest | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
@@ -118,6 +180,53 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     () => exercises.find((e) => e.exerciseId === editingActiveId) ?? null,
     [exercises, editingActiveId],
   );
+
+  const loadRoutines = useCallback(
+    async (isCancelled: () => boolean = () => false, isRefresh = false) => {
+      if (!userName) {
+        setCustomTemplates([]);
+        setLoadingRoutines(false);
+        setRefreshing(false);
+        setRoutinesError(null);
+        setRoutinesUnauthorized(false);
+        return;
+      }
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoadingRoutines(true);
+      }
+      setRoutinesError(null);
+      setRoutinesUnauthorized(false);
+      try {
+        const routines = await getWorkoutRoutines();
+        if (isCancelled()) return;
+        setCustomTemplates(routines.map(mapRoutineToTemplate));
+      } catch (err) {
+        if (isCancelled()) return;
+        setRoutinesUnauthorized(err instanceof ApiError && err.status === 401);
+        setRoutinesError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to sync custom routines.',
+        );
+      } finally {
+        if (!isCancelled()) {
+          setLoadingRoutines(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [userName, setCustomTemplates],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadRoutines(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadRoutines]);
 
   useEffect(() => {
     if (!startedAt) {
@@ -158,7 +267,6 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   };
 
   const openCreateCustom = () => {
-    setEditingTemplate(null);
     setCustomModalOpen(true);
   };
 
@@ -166,44 +274,10 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     setEditTarget({ template: tpl, isCustom });
   };
 
-  const applyPlanToActiveWorkout = (templateId: string) => {
-    const plan = templatePlans[templateId];
-    if (!plan) return;
-    useWorkout.setState((prev) => ({
-      exercises: prev.exercises.map((entry) => {
-        const target = plan[entry.exerciseId];
-        if (!target) return entry;
-        const desiredCount = Math.max(1, target.sets);
-        const base = entry.sets[0] ?? {
-          weightKg: 0,
-          reps: target.reps,
-          done: false,
-        };
-        const nextSets = Array.from({ length: desiredCount }, (_, idx) => {
-          const existing = entry.sets[idx];
-          if (existing) {
-            return { ...existing, reps: target.reps, done: false };
-          }
-          const cloned = { ...base, reps: target.reps, done: false };
-          if (
-            'id' in cloned &&
-            typeof (cloned as { id?: unknown }).id === 'string'
-          ) {
-            (cloned as { id: string }).id = `${Date.now()}-${idx}-${Math.random()
-              .toString(36)
-              .slice(2, 6)}`;
-          }
-          return cloned;
-        }) as typeof entry.sets;
-        return { ...entry, sets: nextSets };
-      }),
-    }));
-  };
-
   const confirmStartTemplate = (tpl: WorkoutTemplate) => {
-    const plan = templatePlans[tpl.id];
+    const plan = tpl.exercisePlans;
     const totalSets = tpl.exerciseIds.reduce(
-      (sum, id) => sum + (plan?.[id]?.sets ?? 3),
+      (sum, id) => sum + (plan?.[id]?.sets ?? EXERCISE_BY_ID[id]?.defaultSets ?? 3),
       0,
     );
     setConfirmState({
@@ -215,13 +289,13 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
       icon: 'play-circle-outline',
       onConfirm: () => {
         setConfirmState(null);
-        startTemplate(tpl);
-        applyPlanToActiveWorkout(tpl.id);
+        const tplWithPlan = plan ? { ...tpl, exercisePlans: plan } : tpl;
+        startTemplate(tplWithPlan);
       },
     });
   };
 
-  const handleSaveTemplateEdit = ({
+  const handleSaveTemplateEdit = async ({
     template,
     isCustom,
     name,
@@ -236,18 +310,18 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
     exerciseIds: string[];
     plan: ExercisePlanMap;
   }) => {
-    const resolvedFocus = focus || `${exerciseIds.length} exercises`;
+    const resolvedFocus = focus.trim() || `${exerciseIds.length} exercises`;
     const totalSets = exerciseIds.reduce((sum, id) => sum + (plan[id]?.sets ?? 3), 0);
     const estMinutes = Math.max(10, Math.round(totalSets * 3));
 
-    setTemplatePlans((prev) => ({ ...prev, [template.id]: plan }));
-
     if (isCustom) {
-      updateCustomTemplate(template.id, {
+      const updated = await updateWorkoutRoutine(template.id, {
         name,
-        focus: resolvedFocus,
-        exerciseIds,
+        focus: focus.trim() || null,
+        exercises: buildRoutineExercises(exerciseIds, plan),
       });
+      const mapped = mapRoutineToTemplate(updated);
+      upsertCustomTemplate(mapped);
     } else {
       setPredefinedOverrides((prev) => ({
         ...prev,
@@ -256,6 +330,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
           name,
           focus: resolvedFocus,
           exerciseIds,
+          exercisePlans: plan,
           estMinutes,
         },
       }));
@@ -316,6 +391,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   };
 
   const confirmDeleteCustom = (tpl: WorkoutTemplate) => {
+    if (deletingId) return;
     setConfirmState({
       title: 'Delete custom workout?',
       message: `Remove "${tpl.name}" from your saved workouts?`,
@@ -324,7 +400,31 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
       icon: 'trash-outline',
       onConfirm: () => {
         setConfirmState(null);
-        deleteCustomTemplate(tpl.id);
+        void (async () => {
+          setDeletingId(tpl.id);
+          try {
+            await deleteWorkoutRoutine(tpl.id);
+            deleteCustomTemplate(tpl.id);
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 404) {
+              deleteCustomTemplate(tpl.id);
+              return;
+            }
+            setConfirmState({
+              title: 'Could not delete',
+              message:
+                err instanceof Error
+                  ? err.message
+                  : 'Check your connection and try again.',
+              confirmLabel: 'OK',
+              singleAction: true,
+              icon: 'cloud-offline-outline',
+              onConfirm: () => setConfirmState(null),
+            });
+          } finally {
+            setDeletingId(null);
+          }
+        })();
       },
     });
   };
@@ -352,10 +452,13 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
       addXp(receipt.xp);
       setRest(null);
       nav.navigate('Receipt', { receipt });
-    } catch {
+    } catch (err) {
       setConfirmState({
         title: 'Not saved',
-        message: 'Check your connection and try again.',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Check your connection and try again.',
         confirmLabel: 'OK',
         singleAction: true,
         icon: 'cloud-offline-outline',
@@ -367,7 +470,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
   };
 
   const renderTemplateCard = (tpl: WorkoutTemplate, custom = false) => {
-    const plan = templatePlans[tpl.id];
+    const plan = tpl.exercisePlans;
     const previewPills = tpl.exerciseIds
       .slice(0, 3)
       .map((id) => {
@@ -404,9 +507,11 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
               <Text style={ui.h2} numberOfLines={1}>
                 {tpl.name}
               </Text>
-              <Text style={ui.body} numberOfLines={1}>
-                {tpl.focus}
-              </Text>
+              {!!tpl.focus && (
+                <Text style={ui.body} numberOfLines={1}>
+                  {tpl.focus}
+                </Text>
+              )}
             </View>
           </View>
 
@@ -423,7 +528,8 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
               <Ionicons name="create-outline" size={15} color={colors.text} />
             </Pressable>
             <Pressable
-              style={s.deleteTplBtn}
+              style={[s.deleteTplBtn, custom && deletingId === tpl.id && s.off]}
+              disabled={custom && deletingId === tpl.id}
               onPress={(e) => {
                 e.stopPropagation?.();
                 if (custom) {
@@ -435,11 +541,15 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
               hitSlop={8}
               accessibilityLabel={`Remove ${tpl.name}`}
             >
-              <Ionicons
-                name={custom ? 'trash-outline' : 'close'}
-                size={15}
-                color={colors.danger}
-              />
+              {custom && deletingId === tpl.id ? (
+                <ActivityIndicator size="small" color={colors.danger} />
+              ) : (
+                <Ionicons
+                  name={custom ? 'trash-outline' : 'close'}
+                  size={15}
+                  color={colors.danger}
+                />
+              )}
             </Pressable>
             <Pressable
               style={s.playPill}
@@ -519,6 +629,15 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
       style={ui.screen}
       contentContainerStyle={[s.content, { paddingTop: Math.max(20, insets.top + 12) }]}
       keyboardShouldPersistTaps="handled"
+      refreshControl={
+        exercises.length === 0 ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadRoutines(() => false, true)}
+            tintColor={colors.volt}
+          />
+        ) : undefined
+      }
     >
       <View style={ui.row}>
         <View style={s.headerLeft}>
@@ -606,6 +725,34 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
               </Pressable>
             </View>
           </LinearGradient>
+
+          {loadingRoutines && customTemplates.length === 0 && (
+            <View style={local.syncRow}>
+              <ActivityIndicator size="small" color={colors.volt} />
+              <Text style={ui.muted}>Syncing custom workouts...</Text>
+            </View>
+          )}
+
+          {routinesError && (
+            <View style={local.errorRow}>
+              <Text style={local.errorText}>{routinesError}</Text>
+              <Pressable
+                style={local.retryBtn}
+                onPress={() => {
+                  if (routinesUnauthorized) {
+                    void signOut();
+                  } else {
+                    void loadRoutines();
+                  }
+                }}
+                hitSlop={6}
+              >
+                <Text style={local.retryText}>
+                  {routinesUnauthorized ? 'Log in' : 'Retry'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
           {customTemplates.length > 0 && (
             <View style={s.sectionBlock}>
@@ -764,7 +911,7 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
         visible={Boolean(editTarget)}
         template={editTarget?.template ?? null}
         isCustom={editTarget?.isCustom ?? false}
-        initialPlan={editTarget ? templatePlans[editTarget.template.id] : undefined}
+        initialPlan={editTarget?.template.exercisePlans}
         onClose={() => setEditTarget(null)}
         onSave={handleSaveTemplateEdit}
       />
@@ -787,31 +934,32 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
 
       <CustomWorkoutModal
         visible={customModalOpen}
-        editingTemplate={editingTemplate}
         initialName={activeTitle ?? ''}
         initialExerciseIds={activeExerciseIds}
-        onClose={() => {
-          setCustomModalOpen(false);
-          setEditingTemplate(null);
-        }}
-        onSave={({ id, name, focus, exerciseIds, startNow }) => {
+        onClose={() => setCustomModalOpen(false)}
+        onSave={async ({ id, name, focus, exerciseIds, startNow }) => {
+          const exercisesPayload = buildRoutineExercises(exerciseIds);
+          let savedTemplate: WorkoutTemplate;
+
           if (id) {
-            updateCustomTemplate(id, { name, focus, exerciseIds });
-            if (startNow) {
-              confirmStartTemplate({
-                id,
-                name,
-                focus: focus || `${exerciseIds.length} exercises`,
-                exerciseIds,
-                estMinutes: Math.max(15, exerciseIds.length * 10),
-                isCustom: true,
-              });
-            }
+            const updated = await updateWorkoutRoutine(id, {
+              name,
+              focus: focus.trim() || null,
+              exercises: exercisesPayload,
+            });
+            savedTemplate = mapRoutineToTemplate(updated);
           } else {
-            const created = saveCustomTemplate(name, focus, exerciseIds);
-            if (startNow) {
-              confirmStartTemplate(created);
-            }
+            const created = await createWorkoutRoutine({
+              name,
+              focus: focus.trim() || null,
+              exercises: exercisesPayload,
+            });
+            savedTemplate = mapRoutineToTemplate(created);
+          }
+
+          upsertCustomTemplate(savedTemplate);
+          if (startNow) {
+            confirmStartTemplate(savedTemplate);
           }
         }}
       />
@@ -871,5 +1019,39 @@ const local = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 11,
     fontWeight: '700',
+  },
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    backgroundColor: colors.dangerDim,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  errorText: {
+    color: colors.danger,
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+  },
+  retryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: withAlpha(colors.danger, 0.5),
+  },
+  retryText: {
+    color: colors.danger,
+    fontSize: 11,
+    fontWeight: '800',
   },
 });

@@ -37,6 +37,12 @@ class Exercise(Base):
         unique=True,
     )
 
+    slug: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False,
+        unique=True,
+    )
+
     primary_muscle: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
@@ -70,7 +76,7 @@ class Exercise(Base):
         default=False,
     )
 
-    created_at: Mapped[DateTime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
         server_default=func.now(),
@@ -85,7 +91,7 @@ class Exercise(Base):
         Index("ix_exercises_primary_muscle", "primary_muscle"),
         Index("ix_exercises_equipment", "equipment"),
     )
-
+    
 class Workout(Base):
     __tablename__ = "workouts"
     __table_args__ = (
@@ -148,3 +154,87 @@ class WorkoutSet(Base):
     is_completed: Mapped[bool] = mapped_column(Boolean, server_default=text("0"))
 
     workout_exercise: Mapped["WorkoutExercise"] = relationship(back_populates="sets")
+
+
+class WorkoutRoutine(Base):
+    __tablename__ = "workout_routines"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    focus: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    exercises: Mapped[list["RoutineExercise"]] = relationship(
+        back_populates="routine",
+        order_by="RoutineExercise.sequence",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class RoutineExercise(Base):
+    __tablename__ = "routine_exercises"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    routine_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("workout_routines.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    exercise_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("exercises.id"),
+        nullable=False,
+    )
+
+    sequence: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    target_sets: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    target_reps: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    routine: Mapped["WorkoutRoutine"] = relationship(
+        back_populates="exercises",
+    )
+
+    exercise: Mapped["Exercise"] = relationship()

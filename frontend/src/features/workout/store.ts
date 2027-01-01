@@ -147,10 +147,17 @@ interface WorkoutStore {
   add: (id: string) => void;
   addMany: (ids: readonly string[], title?: string) => void;
   startTemplate: (template: WorkoutTemplate) => void;
+  setCustomTemplates: (templates: WorkoutTemplate[]) => void;
+  upsertCustomTemplate: (template: WorkoutTemplate) => void;
   saveCustomTemplate: (name: string, focus: string, exerciseIds: readonly string[]) => WorkoutTemplate;
   updateCustomTemplate: (
     id: string,
-    patch: { name?: string; focus?: string; exerciseIds?: readonly string[] },
+    patch: {
+      name?: string;
+      focus?: string;
+      exerciseIds?: readonly string[];
+      exercisePlans?: WorkoutTemplate['exercisePlans'];
+    },
   ) => void;
   deleteCustomTemplate: (id: string) => void;
   removePredefinedTemplate: (id: string) => void;
@@ -228,15 +235,33 @@ export const useWorkout = create<WorkoutStore>()(
             const def = EXERCISE_BY_ID[id];
             if (!def || seen.has(id)) continue;
             seen.add(id);
+            const plan = template.exercisePlans?.[id];
+            const setCount = Math.max(1, plan?.sets ?? def.defaultSets);
+            const targetReps = Math.max(1, plan?.reps ?? def.defaultTarget);
             entries.push({
               exerciseId: id,
-              sets: Array.from({ length: def.defaultSets }, () => blank(id)),
+              sets: Array.from({ length: setCount }, () => ({
+                weightKg: 0,
+                reps: targetReps,
+                done: false,
+              })),
             });
           }
           return {
             activeTitle: template.name,
             startedAt: Date.now(),
             exercises: entries,
+          };
+        }),
+      setCustomTemplates: (templates) =>
+        set({ customTemplates: templates }),
+      upsertCustomTemplate: (template) =>
+        set((s) => {
+          const exists = s.customTemplates.some((t) => t.id === template.id);
+          return {
+            customTemplates: exists
+              ? s.customTemplates.map((t) => (t.id === template.id ? template : t))
+              : [template, ...s.customTemplates],
           };
         }),
       saveCustomTemplate: (name, focus, exerciseIds) => {
@@ -271,6 +296,7 @@ export const useWorkout = create<WorkoutStore>()(
               name: nextName,
               focus: nextFocus,
               exerciseIds: cleanIds,
+              exercisePlans: patch.exercisePlans ?? t.exercisePlans,
               estMinutes: Math.max(15, cleanIds.length * 10),
             };
           }),
