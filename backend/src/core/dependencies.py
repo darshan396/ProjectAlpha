@@ -4,8 +4,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.core.security import JWT_SECRET
+from dotenv import load_dotenv
 from src.modules.users.models import User
+import os
+from src.core.security import SECRET_KEY , ALGORITHM
+load_dotenv()
 
 bearer = HTTPBearer()
 
@@ -15,7 +18,7 @@ async def get_current_user(
     db: AsyncSession = Depends(get_db),
 ) -> User:
     try:
-        payload = jwt.decode(creds.credentials, JWT_SECRET, algorithms=["HS256"])
+        payload = jwt.decode(creds.credentials,SECRET_KEY,algorithms=[ALGORITHM])
         user = await db.get(User, int(payload["sub"]))
     except (jwt.InvalidTokenError, KeyError, ValueError):
         user = None

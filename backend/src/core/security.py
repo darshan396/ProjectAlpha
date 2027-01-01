@@ -1,30 +1,44 @@
-import os
-from datetime import datetime, timedelta, timezone
-
 import jwt
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+import os
+
+from dotenv import load_dotenv
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.database import get_db
+from src.modules.users.models import User
+import os
 from dotenv import load_dotenv
 
 load_dotenv()
-SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = os.getenv("ALGORITHM")
-ph = PasswordHasher()
+
+SECRET_KEY = os.getenv("SECRET_KEY") or ""
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
+
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY environment variable is missing.")
+
+bearer = HTTPBearer()
 
 
-def hash_password(password: str) -> str:
-    return ph.hash(password)
-
-
-def verify_password(password_hash: str | None, password: str) -> bool:
-    if password_hash is None:
-        return False
+async def get_current_user(
+    creds: HTTPAuthorizationCredentials = Depends(bearer),
+    db: AsyncSession = Depends(get_db),
+) -> User:
     try:
-        return ph.verify(password_hash, password)
-    except VerifyMismatchError:
-        return False
+        payload = jwt.decode(
+            creds.credentials,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
 
+        user = await db.get(User, int(payload["sub"]))
 
-def create_token(user_id: int) -> str:
-    expires = datetime.now(timezone.utc) + timedelta(days=7)
-    return jwt.encode({"sub": str(user_id), "exp": expires}, SECRET_KEY, ALGORITHM) # type: ignore
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        user = None
+
+    if not user or not user.is_active:
+        raise HTTPException(401, "Not authenticated")
+
+    return user
