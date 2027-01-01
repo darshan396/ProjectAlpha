@@ -41,6 +41,7 @@ import type {
   WorkoutTemplate,
 } from '../types';
 import s from './WorkoutTrackerScreen.styles';
+import WorkoutStreakCard from '../components/WorkoutStreakCard';
 
 interface ActiveRest {
   label: string;
@@ -678,8 +679,11 @@ export default function WorkoutTrackerScreen(_?: BottomTabScreenProps<TabParams,
         </View>
       </View>
 
-      <SummaryCard data={summary} elapsedSec={startedAt ? elapsedSec : undefined} />
-
+{exercises.length > 0 ? (
+        <SummaryCard data={summary} elapsedSec={startedAt ? elapsedSec : undefined} />
+      ) : (
+        <WorkoutStreakCard history={history} />
+      )}
       {rest && (
         <RestTimerBanner
           label={rest.label}
