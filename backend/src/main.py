@@ -26,6 +26,12 @@ app.add_middleware(
 async def read_root():
     return {"status": "Project Alpha API running."}
 
+@app.get("/health")
+async def health_check():
+    return {
+        "status": "healthy",
+        "service": "project-alpha-api"
+    }
 
 @app.get("/health/db")
 async def database_health(db : AsyncSession = Depends(get_db)):
