@@ -78,6 +78,7 @@ export async function request<T>(
 
   let res: Response;
   try {
+    console.log('API REQUEST:', `${BASE}/api/v1${path}`);
     res = await fetch(`${BASE}/api/v1${path}`, {
       ...init,
       signal: init?.signal ?? controller.signal,
@@ -99,14 +100,21 @@ export async function request<T>(
     clearTimeout(timer);
   }
 
-  if (!res.ok) {
-    const bodyText = await res.text().catch(() => '');
-    const message =
-      res.status === 401
-        ? 'Session expired. Please log in again.'
-        : extractErrorMessage(res.status, bodyText);
-    throw new ApiError(res.status, message);
-  }
+if (!res.ok) {
+  const bodyText = await res.text().catch(() => '');
+
+  console.log('API RESPONSE:', {
+    status: res.status,
+    body: bodyText,
+  });
+
+  const message =
+    res.status === 401
+      ? 'Session expired. Please log in again.'
+      : extractErrorMessage(res.status, bodyText);
+
+  throw new ApiError(res.status, message);
+}
 
   return res.json() as Promise<T>;
 }
