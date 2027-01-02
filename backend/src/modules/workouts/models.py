@@ -92,6 +92,7 @@ class Exercise(Base):
         Index("ix_exercises_equipment", "equipment"),
     )
     
+
 class Workout(Base):
     __tablename__ = "workouts"
     __table_args__ = (
@@ -100,23 +101,63 @@ class Workout(Base):
         Index("ix_workouts_user_started", "user_id", "started_at"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
-    title: Mapped[str | None] = mapped_column(String(100))
-    status: Mapped[str] = mapped_column(
-        String(20), server_default=text("'in_progress'")
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
     )
-    started_at: Mapped[datetime] = mapped_column(DateTime)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime)
-    xp_awarded: Mapped[int] = mapped_column(Integer, server_default=text("0"))
-    xp_date: Mapped[date | None] = mapped_column(Date)
-    duration: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id"),
+        nullable=False,
+    )
+
+    title: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        server_default=text("'in_progress'"),
+    )
+
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+    )
+
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+
+    xp_awarded: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+    )
+
+    xp_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    duration: Mapped[int] = mapped_column(
+        "duration_secs",
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     exercises: Mapped[list["WorkoutExercise"]] = relationship(
         back_populates="workout",
         order_by="WorkoutExercise.sequence",
         cascade="all, delete-orphan",
     )
+
 
 class WorkoutExercise(Base):
     __tablename__ = "workout_exercises"
